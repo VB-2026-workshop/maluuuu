@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>四層住宅 · 3D 模型</title>
+<style>
+  :root {color-scheme:light; font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; color:#25352d; background:#f7f7f1; --ink:#25352d; --muted:#56645b; --line:#d9ddd3; --green:#305a49;}
+  * {box-sizing:border-box;}
+  body {margin:0; min-height:100vh;}
+  button,a {font:inherit; -webkit-tap-highlight-color:transparent;}
+  button {cursor:pointer; color:inherit;}
+  button:focus-visible,a:focus-visible,canvas:focus-visible {outline:2px solid #35795d; outline-offset:3px;}
+  header {display:flex; gap:24px; align-items:center; justify-content:space-between; min-height:112px; padding:22px 38px; border-bottom:1px solid var(--line);}
+  h1 {font-size:clamp(24px,3vw,35px); line-height:1.18; letter-spacing:-.045em; margin:0 0 7px; font-weight:720;}
+  header p {margin:0; color:var(--muted); font-size:13px;}
+  .download {border-radius:8px; padding:11px 15px; background:var(--green); color:white; text-decoration:none; white-space:nowrap; font-size:13px; font-weight:650;}
+  .download:hover {background:#204535;}
+  main {display:grid; grid-template-columns:285px minmax(0,1fr); min-height:calc(100vh - 112px);}
+  aside {padding:25px 22px 20px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:22px;}
+  h2 {font-size:12px; margin:0 0 11px; letter-spacing:.08em; color:var(--muted);}
+  .floors {display:grid; gap:5px;}
+  .floor {border:1px solid transparent; border-radius:8px; background:transparent; display:flex; gap:13px; align-items:center; padding:9px 10px; text-align:left; width:100%; white-space:nowrap; font-size:13px; font-weight:600;}
+  .floor:hover {background:#edf0e8;}
+  .floor[aria-pressed="true"] {border-color:#b7ccbf; background:#e5eee6; color:#244e3b;}
+  .floor .number {font-variant-numeric:tabular-nums; font-weight:750; width:25px; font-size:13px;}
+  .floor .arrow {margin-left:auto; color:var(--green); font-size:14px; visibility:hidden;}
+  .floor[aria-pressed="true"] .arrow {visibility:visible;}
+  .plan-section {border-top:1px solid var(--line); padding-top:19px;}
+  .plan-tabs {display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:10px;}
+  .plan-tabs button {padding:4px; border-radius:5px; background:transparent; border:1px solid var(--line); font-size:11px;}
+  .plan-tabs button[aria-pressed="true"] {background:#e5eee6; border-color:#b7ccbf; font-weight:700;}
+  .plan-link {display:flex; justify-content:center; align-items:center; height:clamp(100px,20vh,220px); background:#fff; overflow:hidden; border:1px solid var(--line); border-radius:8px; padding:6px;}
+  .plan-crop {position:relative; overflow:hidden; display:block; height:100%; flex:none;}
+  .plan-crop img {position:absolute; display:block; max-width:none;}
+  .assumption {margin:0; color:var(--muted); font-size:11px; line-height:1.7;}
+  .workspace {position:relative; display:flex; flex-direction:column; min-width:0; min-height:580px; isolation:isolate; background:#e2e7df;}
+  .canvas-wrap {position:absolute; inset:0; overflow:hidden;}
+  canvas {display:block; width:100%; height:100%; touch-action:none;}
+  .toolbar {position:relative; z-index:1; display:flex; gap:8px; align-items:center; justify-content:space-between; margin:20px 22px 0; pointer-events:none;}
+  .viewport-title, .view-controls, .hint {background:#fbfcf5eb; border:1px solid #cad2c7; border-radius:8px;}
+  .viewport-title {padding:9px 12px; font-size:12px; font-weight:680; white-space:nowrap;}
+  .view-controls {display:flex; padding:4px; gap:3px; pointer-events:auto; flex-wrap:wrap;}
+  .view-controls button {border:0; background:transparent; padding:7px 10px; border-radius:5px; font-size:12px; white-space:nowrap;}
+  .view-controls button[aria-pressed="true"] {background:#dbe9df; color:#244e3b; font-weight:650;}
+  .view-controls button:hover {background:#e8eee7;}
+  .hint {position:absolute; bottom:19px; left:22px; padding:8px 11px; font-size:11px; color:var(--muted); pointer-events:none;}
+  .message {position:absolute; inset:45% 20px auto; text-align:center; margin:0; color:#5b3325; z-index:1;}
+  @media (max-width:780px) {
+    header {min-height:84px; padding:16px 17px;}
+    main {display:flex; flex-direction:column;}
+    aside {order:2; padding:17px; border-right:0; display:grid; grid-template-columns:1fr 1fr; gap:16px;}
+    .workspace {min-height:0; height:clamp(400px,61vh,670px);}
+    .plan-section {border-top:0; padding-top:0;}
+    .assumption {grid-column:1/-1;}
+    .toolbar {margin:12px 10px 0;}
+    .hint {left:10px; bottom:11px;}
+    .download {padding:9px 10px; font-size:12px;}
+    .floor {gap:5px; padding:7px 4px; white-space:normal;}
+    .floor .number {flex:none;}
+  }
+  @media(max-width:490px) {
+    .toolbar {align-items:flex-start; flex-direction:column;}
+    .view-controls button {padding:6px 7px;}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>四層住宅</h1><p>依 1F–4F 平面圖重建</p></div>
+  <a class="download" href="__GLB_PATH__" download>下載 GLB 模型</a>
+</header>
+<main>
+  <aside aria-label="樓層與平面圖">
+    <section><h2>樓層</h2><div class="floors" id="floors"></div></section>
+    <section class="plan-section">
+      <h2>原始平面圖</h2>
+      <div class="plan-tabs" id="plan-tabs"></div>
+      <a class="plan-link" id="plan-link" target="_blank" rel="noopener" title="開啟完整平面圖">
+        <span class="plan-crop" id="plan-crop"><img id="plan-image" alt=""></span>
+      </a>
+    </section>
+    <p class="assumption">一樓廚房離地 150 公分。上層沿用兩側高差。圖面比例、層高、門窗高度與材質為估算。</p>
+  </aside>
+  <section class="workspace" aria-label="互動式 3D 模型">
+    <div class="canvas-wrap" id="canvas-wrap"></div>
+    <div class="toolbar">
+      <div class="viewport-title" id="viewport-title" aria-live="polite">全棟 · 分層</div>
+      <div class="view-controls" aria-label="視角控制">
+        <button type="button" id="explode" aria-pressed="true">分層</button>
+        <button type="button" id="cutaway" aria-pressed="true">剖視牆</button>
+        <button type="button" id="top" aria-pressed="false">俯視</button>
+        <button type="button" id="elevation" aria-pressed="false">立面</button>
+        <button type="button" id="reset">重設視角</button>
+      </div>
+    </div>
+    <p class="hint" id="hint">拖曳旋轉 · 滾動縮放 · 右鍵拖曳平移</p>
+    <p class="message" id="message" role="status">正在載入 3D 模型…</p>
+  </section>
+</main>
+<!-- VIEWER_SCRIPT -->
+</body>
+</html>
