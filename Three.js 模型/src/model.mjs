@@ -7,7 +7,7 @@ const wallHeight = 2.76;
 const slabThickness = 0.23;
 const kitchenFinishThickness = 0.015;
 const colors = {
-  slab: 0xc9bda8, foundation: 0x9a9c8f, wall: 0xf4eade, partition: 0xe8dfd1, wood: 0xc79d75,
+  slab: 0xc9bda8, roof: 0xbcb6a7, foundation: 0x9a9c8f, wall: 0xf4eade, partition: 0xe8dfd1, wood: 0xc79d75,
   tile: 0xd8dad2, outdoor: 0xbebba9, blueLight: 0x80acb5, blue: 0x397b90,
   joinery: 0x8c664d, furniture: 0xb7825f, fabric: 0x59776e, linen: 0xf2ead8,
   stone: 0xe2dfd3, frame: 0x56665d, glass: 0x91bfc2, stove: 0x39423e,
@@ -42,7 +42,7 @@ function rectLoop([x1, z1, x2, z2]) {
   return [[x1,z1], [x2,z1], [x2,z2], [x1,z2]];
 }
 
-function buildStorey(plan, index) {
+function buildStorey(plan, index, invertWings, topRoof) {
   const storey = new T.Group();
   storey.name = plan.id + ' ' + plan.title;
   storey.userData.source = plan.image;
@@ -57,8 +57,9 @@ function buildStorey(plan, index) {
     storey.add(group);
     return { group, structure };
   }
-  const low = wing('立面右側 · 低側', 0);
-  const raised = wing(index === 0 ? '立面左側 · 廚房 +1.50 m' : '立面左側 · 高側', raisedWingHeight);
+  const low = wing(invertWings ? '立面右側 · 高側' : '立面右側 · 低側', invertWings ? raisedWingHeight : 0);
+  const raised = wing(invertWings ? '立面左側 · 低側'
+    : index === 0 ? '立面左側 · 廚房 +1.50 m' : '立面左側 · 高側', invertWings ? 0 : raisedWingHeight);
   const stairs = new T.Group();
   stairs.name = '樓梯';
   storey.add(stairs);
@@ -91,11 +92,29 @@ function buildStorey(plan, index) {
     const [x,z,w,d] = dims(...coords);
     return box(group, name, material, x, base + height / 2, z, w, height, d);
   }
-  prism(low.group, plan.id + ' 低側樓板', 'slab', plan.outline, -slabThickness, slabThickness, plan.holes);
+  prism(low.group, plan.id + (invertWings ? ' 高側樓板' : ' 低側樓板'), 'slab', plan.outline, -slabThickness, slabThickness, plan.holes);
   const raisedSlabDepth = index === 0 ? slabThickness - kitchenFinishThickness : slabThickness;
-  prism(raised.group, plan.id + ' 高側樓板', 'slab', plan.raisedOutline, -slabThickness, raisedSlabDepth);
+  prism(raised.group, plan.id + (invertWings ? ' 低側樓板' : ' 高側樓板'), 'slab', plan.raisedOutline, -slabThickness, raisedSlabDepth);
   if (index === 0) {
-    prism(storey, '廚房基座', 'foundation', plan.raisedOutline, 0, raisedWingHeight - slabThickness);
+    const foundation = invertWings ? plan.outline : plan.raisedOutline;
+    prism(storey, invertWings ? '入口基座' : '廚房基座', 'foundation', foundation, 0, raisedWingHeight - slabThickness);
+    if (invertWings) {
+      const [x,z,w] = dims(...plan.doors[0]);
+      for (let i = 0; i < 8; i++) {
+        const height = raisedWingHeight * (i + 1) / 8;
+        box(stairs,'入口踏階','foundation',x,height/2,z-.34-(7-i)*.27,w+.44,height,.28);
+      }
+    }
+  }
+  const roof = new T.Group();
+  roof.name = '屋頂';
+  if (topRoof) {
+    storey.add(roof);
+    const mainRoof = index === 3
+      ? [[212,449],[440,449],[440,547],[595,547],[595,587],[399,587],[399,710],[424,710],[424,831],[595,831],[595,1502],[310,1502],[310,1096],[212,1096]]
+      : plan.outline;
+    prism(roof,'主翼屋頂','roof',mainRoof,low.group.position.y+wallHeight,.26);
+    prism(roof,'側翼屋頂','roof',plan.raisedOutline,raised.group.position.y+wallHeight,.26);
   }
   for (const [material, ...coords] of plan.zones) {
     const terrace = index === 0 && material === 'outdoor';
@@ -159,7 +178,7 @@ function buildStorey(plan, index) {
   }
   for (const [flight, coords] of plan.stairs.entries()) {
     const toRaisedWing = flight === 0;
-    const direction = toRaisedWing ? 1 : -1;
+    const direction = (toRaisedWing ? 1 : -1) * (invertWings ? -1 : 1);
     const start = toRaisedWing ? 0 : raisedWingHeight;
     const finish = toRaisedWing ? raisedWingHeight : storeyHeight;
     const group = new T.Group();
@@ -298,16 +317,16 @@ function buildStorey(plan, index) {
       }
     }
   }
-  return { group: storey, walls: [low.structure, raised.structure], stairs };
+  return { group: storey, walls: [low.structure, raised.structure], stairs, roof };
 }
 
-export function createBuilding() {
+export function createBuilding({ invertWings = false, roofs = false, levels = plans.length } = {}) {
   const root = new T.Group();
   root.name = '四層住宅';
   root.userData.horizontalScale = 'Estimated from photographs of the plans';
   root.userData.storeyHeightMetres = storeyHeight;
   root.userData.raisedWingHeightMetres = raisedWingHeight;
-  const floors = plans.map(buildStorey);
+  const floors = plans.slice(0, levels).map((plan,index) => buildStorey(plan,index,invertWings,roofs && index === levels-1));
   for (const floor of floors) root.add(floor.group);
   return { root, floors };
 }

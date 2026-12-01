@@ -1,0 +1,9 @@
+{
+  "name": "island-party",
+  "private": true,
+  "scripts": { "build": "node build.mjs" },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "three": "0.183.2"
+  }
+}
