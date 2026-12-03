@@ -1,10 +1,9 @@
 import * as T from 'three';
 import { plans } from './plans.mjs';
+import { floorElevation, kitchenClearHeight, kitchenOffset, storeyHeight, upperSlabThickness } from './section.mjs';
 
-export const storeyHeight = 3;
-export const raisedWingHeight = 1.5;
-const wallHeight = 2.76;
-const slabThickness = 0.23;
+const wallHeight = storeyHeight - upperSlabThickness;
+const slabThickness = upperSlabThickness;
 const kitchenFinishThickness = 0.015;
 const colors = {
   slab: 0xc9bda8, roof: 0xbcb6a7, foundation: 0x9a9c8f, wall: 0xf4eade, partition: 0xe8dfd1, wood: 0xc79d75,
@@ -42,7 +41,7 @@ function rectLoop([x1, z1, x2, z2]) {
   return [[x1,z1], [x2,z1], [x2,z2], [x1,z2]];
 }
 
-function buildStorey(plan, index, invertWings, topRoof) {
+function buildStorey(plan, index, topRoof) {
   const storey = new T.Group();
   storey.name = plan.id + ' ' + plan.title;
   storey.userData.source = plan.image;
@@ -57,21 +56,22 @@ function buildStorey(plan, index, invertWings, topRoof) {
     storey.add(group);
     return { group, structure };
   }
-  const low = wing(invertWings ? '立面右側 · 高側' : '立面右側 · 低側', invertWings ? raisedWingHeight : 0);
-  const raised = wing(invertWings ? '立面左側 · 低側'
-    : index === 0 ? '立面左側 · 廚房 +1.50 m' : '立面左側 · 高側', invertWings ? 0 : raisedWingHeight);
+  const main = wing('面向大門左翼', 0);
+  const kitchen = wing(index === 0 ? '面向大門右翼 · 半地下廚房 −1.50 m' : '面向大門右翼', kitchenOffset);
+  main.wallHeight = wallHeight;
+  kitchen.wallHeight = index === 0 ? kitchenClearHeight : wallHeight;
   const stairs = new T.Group();
   stairs.name = '樓梯';
   storey.add(stairs);
 
-  const onRaisedSide = ([x1, , x2, , side]) => side === 'raised' || (x1 + x2) / 2 >= plan.splitX;
+  const onKitchenWing = ([x1, , x2, , side]) => side === 'raised' || (x1 + x2) / 2 >= plan.splitX;
   function acrossWings(coords, draw) {
     const [x1,z1,x2,z2,side] = coords;
-    if (side === 'raised' || x1 >= plan.splitX) draw(raised, coords);
-    else if (x2 <= plan.splitX) draw(low, coords);
+    if (side === 'raised' || x1 >= plan.splitX) draw(kitchen, coords);
+    else if (x2 <= plan.splitX) draw(main, coords);
     else {
-      draw(low, [x1,z1,plan.splitX,z2]);
-      draw(raised, [plan.splitX,z1,x2,z2]);
+      draw(main, [x1,z1,plan.splitX,z2]);
+      draw(kitchen, [plan.splitX,z1,x2,z2]);
     }
   }
   const px = x => (x - plan.origin[0]) * plan.scale - 3.36;
@@ -92,20 +92,10 @@ function buildStorey(plan, index, invertWings, topRoof) {
     const [x,z,w,d] = dims(...coords);
     return box(group, name, material, x, base + height / 2, z, w, height, d);
   }
-  prism(low.group, plan.id + (invertWings ? ' 高側樓板' : ' 低側樓板'), 'slab', plan.outline, -slabThickness, slabThickness, plan.holes);
-  const raisedSlabDepth = index === 0 ? slabThickness - kitchenFinishThickness : slabThickness;
-  prism(raised.group, plan.id + (invertWings ? ' 低側樓板' : ' 高側樓板'), 'slab', plan.raisedOutline, -slabThickness, raisedSlabDepth);
-  if (index === 0) {
-    const foundation = invertWings ? plan.outline : plan.raisedOutline;
-    prism(storey, invertWings ? '入口基座' : '廚房基座', 'foundation', foundation, 0, raisedWingHeight - slabThickness);
-    if (invertWings) {
-      const [x,z,w] = dims(...plan.doors[0]);
-      for (let i = 0; i < 8; i++) {
-        const height = raisedWingHeight * (i + 1) / 8;
-        box(stairs,'入口踏階','foundation',x,height/2,z-.34-(7-i)*.27,w+.44,height,.28);
-      }
-    }
-  }
+  prism(main.group, plan.id + ' 左翼樓板', 'slab', plan.outline, -slabThickness, slabThickness, plan.holes);
+  const rightDepth = index === 1 ? storeyHeight - kitchenClearHeight : slabThickness;
+  const floorFinish = index === 0 ? kitchenFinishThickness : 0;
+  prism(kitchen.group, plan.id + ' 右翼樓板', 'slab', plan.raisedOutline, -rightDepth, rightDepth - floorFinish);
   const roof = new T.Group();
   roof.name = '屋頂';
   if (topRoof) {
@@ -113,13 +103,13 @@ function buildStorey(plan, index, invertWings, topRoof) {
     const mainRoof = index === 3
       ? [[212,449],[440,449],[440,547],[595,547],[595,587],[399,587],[399,710],[424,710],[424,831],[595,831],[595,1502],[310,1502],[310,1096],[212,1096]]
       : plan.outline;
-    prism(roof,'主翼屋頂','roof',mainRoof,low.group.position.y+wallHeight,.26);
-    prism(roof,'側翼屋頂','roof',plan.raisedOutline,raised.group.position.y+wallHeight,.26);
+    prism(roof,'左翼屋頂','roof',mainRoof,main.group.position.y+wallHeight,.26);
+    prism(roof,'右翼屋頂','roof',plan.raisedOutline,kitchen.group.position.y+wallHeight,.26);
   }
   for (const [material, ...coords] of plan.zones) {
     const terrace = index === 0 && material === 'outdoor';
     acrossWings(coords, (side, part) => {
-      if (index === 0 && side === raised && material === 'tile') {
+      if (index === 0 && side === kitchen && material === 'tile') {
         region(side.group, '廚房完成地坪', material, part, -kitchenFinishThickness, kitchenFinishThickness);
       } else {
         region(side.group, '地坪', material, part, terrace ? -0.22 : -0.005, terrace ? 0.205 : 0.020);
@@ -127,20 +117,27 @@ function buildStorey(plan, index, invertWings, topRoof) {
     });
   }
   for (const coords of plan.walls) {
-    acrossWings(coords, ({ structure }, part) => {
+    acrossWings(coords, ({ structure, wallHeight: height }, part) => {
       const [, , w, d] = dims(...part);
-      region(structure, '牆', Math.min(w, d) > 0.32 ? 'wall' : 'partition', part, 0, wallHeight);
+      region(structure, '牆', Math.min(w, d) > 0.32 ? 'wall' : 'partition', part, 0, height);
     });
   }
+  if (index === 0) {
+    const [left, near, right, far] = plan.stairs[0];
+    // The walls beside the stair opening continue down to the kitchen landing.
+    for (const side of [[left,near-11,right,near],[left,far,right,far+11]]) {
+      region(main.structure, '牆', 'wall', side, kitchenOffset, -kitchenOffset);
+    }
+  }
   function opening(coords, isWindow) {
-    const { structure } = onRaisedSide(coords) ? raised : low;
+    const { structure, wallHeight: heightLimit } = onKitchenWing(coords) ? kitchen : main;
     const [x,z,w,d] = dims(...coords);
     const acrossX = w >= d;
     const length = acrossX ? w : d;
     const bottom = isWindow ? 0.78 : 0;
     const top = isWindow ? 2.22 : 2.12;
     if (bottom) region(structure, '窗台牆', 'wall', coords, 0, bottom);
-    region(structure, '過梁', 'wall', coords, top, wallHeight - top);
+    region(structure, '過梁', 'wall', coords, top, heightLimit - top);
     const frame = (name, material, offset, y, width, height, depth) =>
       box(structure, name, material, x + (acrossX ? offset : 0), y, z + (acrossX ? 0 : offset),
         acrossX ? width : depth, height, acrossX ? depth : width);
@@ -159,7 +156,7 @@ function buildStorey(plan, index, invertWings, topRoof) {
   for (const coords of plan.windows) opening(coords, true);
   for (const coords of plan.doors) opening(coords, false);
   function railing(coords) {
-    const { group } = onRaisedSide(coords) ? raised : low;
+    const { group } = onKitchenWing(coords) ? kitchen : main;
     const [x,z,w,d] = dims(...coords);
     const alongX = w > d;
     const width = Math.max(w, d);
@@ -177,12 +174,12 @@ function buildStorey(plan, index, invertWings, topRoof) {
     railing([444,992,555,998]);
   }
   for (const [flight, coords] of plan.stairs.entries()) {
-    const toRaisedWing = flight === 0;
-    const direction = (toRaisedWing ? 1 : -1) * (invertWings ? -1 : 1);
-    const start = toRaisedWing ? 0 : raisedWingHeight;
-    const finish = toRaisedWing ? raisedWingHeight : storeyHeight;
+    const toMain = flight === 0;
+    const direction = toMain ? -1 : 1;
+    const start = toMain ? kitchenOffset : 0;
+    const finish = toMain ? 0 : storeyHeight + kitchenOffset;
     const group = new T.Group();
-    group.name = toRaisedWing ? '低側至高側' : '高側至上一層低側';
+    group.name = toMain ? '右翼至同層左翼' : '左翼至上一層右翼';
     stairs.add(group);
     const [x,z,w,d] = dims(...coords);
     const count = 8;
@@ -207,7 +204,7 @@ function buildStorey(plan, index, invertWings, topRoof) {
     group.name = labels[kind];
     group.position.set(x, 0.021, z);
     group.rotation.y = rotation;
-    (onRaisedSide([x1,z1,x2,z2]) ? raised : low).group.add(group);
+    (onKitchenWing([x1,z1,x2,z2]) ? kitchen : main).group.add(group);
     const piece = (material, y, h, width = w, depth = d, dx = 0, dz = 0, geometry = unitBox) =>
       mesh(group, geometry, group.name, material, dx, y, dz, width, h, depth);
     const legs = height => {
@@ -317,16 +314,19 @@ function buildStorey(plan, index, invertWings, topRoof) {
       }
     }
   }
-  return { group: storey, walls: [low.structure, raised.structure], stairs, roof };
+  return { group: storey, walls: [main.structure, kitchen.structure], stairs, roof };
 }
 
-export function createBuilding({ invertWings = false, roofs = false, levels = plans.length } = {}) {
+export function createBuilding() {
   const root = new T.Group();
   root.name = '四層住宅';
   root.userData.horizontalScale = 'Estimated from photographs of the plans';
   root.userData.storeyHeightMetres = storeyHeight;
-  root.userData.raisedWingHeightMetres = raisedWingHeight;
-  const floors = plans.slice(0, levels).map((plan,index) => buildStorey(plan,index,invertWings,roofs && index === levels-1));
+  root.userData.kitchenFloorMetres = floorElevation(0, 'right');
+  root.userData.kitchenClearHeightMetres = kitchenClearHeight;
+  // Looking toward the front door along +Z, the kitchen occupies the right of the elevation.
+  root.scale.x = -1;
+  const floors = plans.map((plan,index) => buildStorey(plan,index,index === plans.length-1));
   for (const floor of floors) root.add(floor.group);
   return { root, floors };
 }

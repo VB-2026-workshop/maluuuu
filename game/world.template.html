@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101613">
+  <title>第五盞燈｜3D 空間</title>
+  <!-- STYLES -->
+</head>
+<body>
+  <main id="world" class="world">
+    <header class="bar">
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>孤島派對<small>第五盞燈</small></span></div>
+      <div class="settings">
+        <button id="map-button" hidden type="button">基地圖 <kbd>M</kbd></button>
+        <button id="quality" type="button" aria-pressed="false">畫質：電影</button>
+        <button id="sound" type="button" aria-pressed="false">聲音關閉</button>
+        <button id="immersive" hidden type="button" aria-pressed="false">沉浸全螢幕 <kbd>I</kbd></button>
+      </div>
+    </header>
+    <section id="intro" class="intro">
+      <p class="location">宜蘭壯圍</p>
+      <h1>第五盞<span>燈</span></h1>
+      <p>營火還亮著。林子裡，有人在走。</p>
+      <button class="primary" id="start" type="button" disabled>載入 3D 場景</button>
+      <a href="./show.html">故事秀</a>
+    </section>
+    <section id="playing" class="playing" hidden aria-label="探索資訊">
+      <div class="place"><span id="area">海邊營地</span><p id="hint"></p></div>
+      <div class="subtitles">
+        <p id="notice" class="notice" role="status" hidden></p>
+        <section id="dream" class="dream" aria-labelledby="dream-title" hidden>
+          <h2 id="dream-title">噩夢</h2>
+          <p id="dream-line" role="status"></p>
+        </section>
+      </div>
+      <div class="actions">
+        <button id="torch" type="button" aria-pressed="false"><kbd>F</kbd> 手電筒</button>
+        <button id="action" class="primary" type="button" hidden><kbd>E</kbd> <span id="verb"></span></button>
+      </div>
+      <div id="touch" class="touch" hidden aria-label="方向控制">
+        <button data-key="KeyW" type="button" aria-label="向前">▲</button>
+        <button data-key="KeyA" type="button" aria-label="向左">◀</button>
+        <button data-key="KeyS" type="button" aria-label="向後">▼</button>
+        <button data-key="KeyD" type="button" aria-label="向右">▶</button>
+      </div>
+      <button id="exit-immersive" class="exit-immersive" hidden type="button" aria-label="退出沉浸全螢幕">×</button>
+      <span class="reticle" aria-hidden="true"></span>
+      <footer class="controls">
+        <span class="keyboard"><b>WASD / 方向鍵</b> 移動 <b>拖曳</b> 轉頭</span>
+      </footer>
+    </section>
+    <dialog class="map-panel" id="map-panel" aria-labelledby="map-title">
+      <div><h2 id="map-title">基地路線</h2><button id="close-map" type="button">關閉</button></div>
+      <canvas id="map-view" width="890" height="499" aria-label="基地等高線圖，兩條林徑從海邊營地分岔後通往度假屋"></canvas>
+      <p>等高線來自基地圖。營地、林徑與屋址為原型中的位置。</p>
+    </dialog>
+    <p id="error" class="error" hidden role="alert">3D 場景無法啟動。請開啟瀏覽器的硬體加速，或進入<a href="./show.html">故事秀</a>。</p>
+  </main>
+  <!-- MEDIA -->
+  <!-- SCRIPT -->
+</body>
+</html>

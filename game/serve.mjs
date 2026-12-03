@@ -3,11 +3,18 @@ import { createServer } from 'node:http';
 
 const host = '127.0.0.1';
 const port = 4174;
-const entry = new URL('index.html', import.meta.url);
+const pages = new Map([
+  ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/index.html', ['index.html', 'text/html; charset=utf-8']],
+  ['/show.html', ['show.html', 'text/html; charset=utf-8']],
+  ['/shore.html', ['shore.html', 'text/html; charset=utf-8']],
+  ['/show-atlas.png', ['show-atlas.png', 'image/png']],
+]);
 
 const server = createServer(async (request, response) => {
   const path = request.url.split('?')[0];
-  if (path !== '/' && path !== '/index.html') {
+  const page = pages.get(path);
+  if (!page) {
     response.writeHead(404).end();
     return;
   }
@@ -17,12 +24,13 @@ const server = createServer(async (request, response) => {
   }
 
   try {
-    const page = await readFile(entry);
+    const [filename, contentType] = page;
+    const body = await readFile(new URL(filename, import.meta.url));
     response.writeHead(200, {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Content-Length': page.length,
+      'Content-Type': contentType,
+      'Content-Length': body.length,
       'Cache-Control': 'no-store',
-    }).end(request.method === 'HEAD' ? undefined : page);
+    }).end(request.method === 'HEAD' ? undefined : body);
   } catch (error) {
     console.error(error);
     response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })

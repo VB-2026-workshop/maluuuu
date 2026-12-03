@@ -4,13 +4,31 @@
 
 ## 孤島派對
 
-用支援 WebGL 2 的瀏覽器開啟 [`game/index.html`](game/index.html)，可離線遊玩。地圖以宜蘭壯圍沙丘一帶的海岸、防風林與太平洋為參考，七棟建築的位置與小徑為遊戲配置。
+首頁 [`game/index.html`](game/index.html) 是《第五盞燈》的第一人稱 3D 空間原型。可由海邊營地穿過防風林，從住宅大門下到右翼半地下廚房。用 WASD 或方向鍵移動，拖曳轉頭，E 互動、F 開關手電筒、M 看基地圖。右上角可切換聲音以及電影或粗粒畫質。
+
+原版 [《第五盞燈》故事秀](game/show.html) 可自動播放、手動換幕，在指定段落選擇行動。聲音與柔和效果可各自切換。
+
+故事秀中的「基地路線」採用基地地形圖的外框與等高線，營位、林徑與屋址是遊戲配置。電影分鏡與原創陶面特寫由內建 ImageGen 產生。
+
+<details>
+<summary>ImageGen 分鏡與驚嚇特寫提示詞</summary>
+
+```text
+Use case: illustration-story. Generate one original six-shot cinematic background atlas for a Taiwanese coastal folk-horror browser story. Exactly 2 columns by 3 rows, 6 equal rectangular panels edge to edge with no borders, no gutters, no contact-sheet numbers, no typography, no logos. Every panel is an independently composed wide approximately 16:9 film still. High-resolution, physically realistic, cinematic analog grain, readable midtones and light sources even in dark shots, subdued blackened olive, slate and amber. Top-left: rainy nocturnal Taiwanese freeway approaching a tunnel from inside a small car, windshield rain and distant rear lights, vague silhouettes of passengers from behind. Top-right: the flat sandy Zhuangwei coast at blue hour, three small canvas tents and a tarp by a windbreak forest, muted Pacific horizon, teal clouds, small lantern. Middle-left: original group of four young adult friends as distant anonymous silhouettes seated around a small orange campfire and low tarp, ominous trees backlit, flat coastal dunes. Middle-right: extremely dense leaning coastal casuarina windbreak forest on Taiwan's east coast after midnight, a narrow sandy track vanishing into fog, flashlight beam catches a very faint indistinct upright shadow deep in the distance. Bottom-left: the original split-level four-storey concrete vacation house with unequal wings and flat stepped roofs among dense coast trees at night, left wing taller and right wing 1.5 metres lower, one warm window close to the ground on the right, human entry at a left ground-floor door. Bottom-right: inside its half-basement old vacation kitchen, empty and uncanny, desaturated nicotine-yellow fluorescent lighting, cream wall tiles, grounded austere proportions, a low horizontal window at exterior grade, old table and a deep doorway. Entire atlas should contain no gore, no recognizable franchise characters, and no recognizable copyrighted props.
+```
+
+```text
+Use case: illustration-story. Create an original close-up apparition insert for a Taiwanese coastal folk-horror film story called The Fifth Lantern. A solitary unsettling humanoid figure made of salt-weathered gray ceramic and old damp linen, emerging at very close range against a completely dark half-basement. Its head has a distinctly asymmetric sculpted silhouette, one long hairline fracture, two uneven deep narrow eye slots and a short closed seam for a mouth, with no smile, no teeth, no colored eyes, no gore and no franchise resemblance. Face tilted about 15 degrees, sharply lit from below and to the side by a muted amber table lamp, smoke-like grain in near-black surroundings. Low-saturation olive, ash grey and amber. Cinematic realistic still, 16:9 landscape, face just right of center and filling most of the vertical frame, retain dark space around it. No lettering, watermark, borders, visible blood, famous monsters, dolls, toys or other known game characters.
+```
+
+</details>
+
 
 也可以在儲存庫根目錄執行 `node game/serve.mjs`，再用外部瀏覽器開啟 [http://127.0.0.1:4174/](http://127.0.0.1:4174/)。
 
-以 WASD 或方向鍵移動，Shift 跑步，拖曳轉動視角，M 展開地圖。按 F 在空地生火，靠近營火按 E 烤一節鰻魚。飢餓過高會扣血，鰻魚吃完會再生。靠近建築按 Q 可查看全棟與各樓層剖面。觸控裝置會顯示方向按鈕，其他動作可直接點畫面上的按鈕。
+2D 敘事原型 [《潮水帶來的房客》](game/shore.html) 可從首頁的「鰻苗篇」進入。用 A／D、左右方向鍵或點場景移動。按 E 捕捉、交談、收集或走樓梯，按 F 餵鰻苗，進屋後按 M 看建築剖面。觸控裝置可使用畫面上的按鈕。
 
-遊戲共用原本的住宅平面與半層樓梯，對調兩翼標高並補上屋頂。修改遊戲原始碼後，在 `game/` 執行 `pnpm install` 和 `pnpm build`，即可重新產生離線入口。
+遊戲剖面與 3D 模型共用標高資料。修改遊戲原始碼後，在 `game/` 執行 `pnpm install` 和 `pnpm build`，即可重新產生離線入口。
 
 從第一版原型到壯圍海岸版的設計與驗證，見[《孤島派對》開發紀錄](孤島派對開發紀錄.md)。
 
@@ -18,14 +36,14 @@
 
 1. 下載此儲存庫，解壓縮後用瀏覽器開啟 [`Three.js 模型/index.html`](Three.js%20%E6%A8%A1%E5%9E%8B/index.html)。檢視器內含渲染程式和四張平面圖，可離線使用。
 2. 拖曳旋轉，滾動縮放，按住右鍵拖曳可平移。從「樓層」選擇全棟或單層。
-3. 用「分層」拆開各樓層，用「剖視牆」降低牆面高度，也可切換「俯視」或「立面」。立面顯示左側較高、右側較低。
+3. 用「分層」拆開各樓層，用「剖視牆」降低牆面高度，也可切換「俯視」或「立面」。立面以面向大門的方向顯示。
 
 模型也可透過 [`四層住宅.glb`](Three.js%20%E6%A8%A1%E5%9E%8B/%E5%9B%9B%E5%B1%A4%E4%BD%8F%E5%AE%85.glb) 匯入 Blender 或其他支援 glTF 的軟體。
 
 ## 模型標高與估算
 
-- 一樓入口地坪為 ±0.00 m，廚房完成地坪為 +1.50 m。樓梯連接兩側樓板。
-- 上層沿用 1.50 m 的兩側高差，主要樓層間距暫以 3.00 m 建模。
+- 左翼一樓入口地坪為 ±0.00 m。右翼各樓板相對左翼低 1.50 m，最下層是完成地坪 −1.50 m、淨高 2.70 m 的半地下廚房。
+- 其餘樓層以樓板到樓板 3.00 m 建模。廚房天花到上方樓板頂面留 0.30 m。
 - 圖片缺少足以校準實際尺寸的標註。水平尺寸、門窗高度、家具和材質依圖面估算，供空間配置檢視。
 
 ## 檔案與重新建置

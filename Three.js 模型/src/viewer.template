@@ -80,7 +80,7 @@
         <span class="plan-crop" id="plan-crop"><img id="plan-image" alt=""></span>
       </a>
     </section>
-    <p class="assumption">一樓廚房離地 150 公分。上層沿用兩側高差。圖面比例、層高、門窗高度與材質為估算。</p>
+    <p class="assumption">面向大門時，右側是半地下廚房，地坪 −150 公分、淨高 270 公分。其餘樓層的樓板間距為 300 公分。</p>
   </aside>
   <section class="workspace" aria-label="互動式 3D 模型">
     <div class="canvas-wrap" id="canvas-wrap"></div>

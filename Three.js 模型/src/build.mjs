@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { readFile, writeFile, mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { cp, readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { plans } from './plans.mjs';
@@ -18,8 +18,8 @@ const read = (dir, file) => readFile(join(dir, file), 'utf8');
 const version = JSON.parse(await read(packageRoot, 'package.json')).version;
 if (version !== '0.183.2') throw new Error('Expected Three.js 0.183.2, found ' + version);
 
-const [template, viewer, model, license] = await Promise.all([
-  read(here, 'viewer.template'), read(here, 'viewer.mjs'), read(here, 'model.mjs'), read(packageRoot, 'LICENSE'),
+const [template, viewer, model, section, license] = await Promise.all([
+  read(here, 'viewer.template'), read(here, 'viewer.mjs'), read(here, 'model.mjs'), read(here, 'section.mjs'), read(packageRoot, 'LICENSE'),
 ]);
 const embeddedPlans = await Promise.all(plans.map(async plan => ({
   ...plan,
@@ -51,10 +51,14 @@ globalThis.FileReader = FileReader;
 const temp = await mkdtemp(join(tmpdir(), 'residence-build-'));
 try {
   const modules = join(temp, 'node_modules');
-  await mkdir(modules);
+  const stagedThree = join(modules, 'three');
+  await mkdir(join(stagedThree, 'examples', 'jsm'), { recursive: true });
   await Promise.all([
-    symlink(packageRoot, join(modules, 'three'), 'dir'),
+    cp(join(packageRoot, 'package.json'), join(stagedThree, 'package.json')),
+    cp(join(packageRoot, 'build'), join(stagedThree, 'build'), { recursive: true }),
+    cp(join(packageRoot, 'examples', 'jsm', 'controls'), join(stagedThree, 'examples', 'jsm', 'controls'), { recursive: true }),
     writeFile(join(temp, 'model.mjs'), model),
+    writeFile(join(temp, 'section.mjs'), section),
     writeFile(join(temp, 'plans.mjs'), 'export const plans = ' + JSON.stringify(embeddedPlans)),
     writeFile(join(temp, 'viewer.mjs'), viewer),
     writeFile(join(temp, 'entry.mjs'), bootstrap),
@@ -81,5 +85,7 @@ try {
   ]);
   console.log('Created ' + basename(destination) + '/index.html, src/viewer.html, and 四層住宅.glb');
 } finally {
-  await rm(temp, { recursive: true, force: true });
+  if (dirname(temp) === resolve(tmpdir()) && basename(temp).startsWith('residence-build-')) {
+    await rm(temp, { recursive: true, force: true });
+  }
 }

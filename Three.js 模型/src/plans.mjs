@@ -1,12 +1,19 @@
 // All horizontal coordinates are traced in the pixel space of the source image.
 // The origin and conversion factor register the exterior widths and stair core
 // across the two differently framed sheets.
+const kitchenFlight = [420,914,604,1003];
+const [stairTop, stairSideA, stairBottom, stairSideB] = kitchenFlight;
+
 export const plans = [
   {
     id: '1F', title: '入口與廚房', image: 'S__4300805.jpg',
     origin: [193, 460], scale: 0.0115, crop: [156, 427, 658, 1114],
     splitX: 604,
-    outline: [[193,565],[604,565],[604,1398],[298,1398],[298,1250],[193,1250]],
+    outline: [
+      [193,565],[604,565],
+      [stairBottom,stairSideA],[stairTop,stairSideA],[stairTop,stairSideB],[stairBottom,stairSideB],
+      [604,1398],[298,1398],[298,1250],[193,1250],
+    ],
     raisedOutline: [[560,460],[778,460],[778,1049],[604,1049],[604,565],[560,565]],
     walls: [
       [193,565,237,827],[193,900,237,1017],[193,1091,237,1250],[237,1206,342,1250],
@@ -23,7 +30,7 @@ export const plans = [
       ['outdoor',193,460,438,565],['outdoor',298,1398,604,1507],
     ],
     // The lower flight ends at the kitchen. The return flight leaves it for 2F.
-    stairs: [[420,914,604,1003],[394,609,604,739]],
+    stairs: [kitchenFlight,[394,609,604,739]],
     furniture: [
       ['counter',682,504,734,914],['sink',686,662,730,722],['hob',691,505,729,560],
       ['chair',656,784,680,817],['chair',656,841,680,874],
@@ -39,7 +46,7 @@ export const plans = [
     outline: [[175,460],[420,460],[420,565],[586,565],[586,609],[376,609],[376,740],[402,740],[402,870],[586,870],[586,1507],[280,1507],[280,1250],[175,1250]],
     raisedOutline: [[542,460],[760,460],[760,1154],[586,1154],[586,565],[542,565]],
     walls: [
-      [175,460,219,1049],[376,460,420,565],[376,565,586,609],[542,460,586,565,'raised'],
+      [175,460,219,1049],[219,460,376,498],[376,460,420,565],[376,565,586,609],[542,460,586,565,'raised'],
       [717,460,760,1154],[292,870,586,887],
       [542,887,586,1154],[586,1110,656,1154],[280,1005,324,1507],
       [542,1208,586,1507],[324,1208,411,1221],[398,1221,411,1300],[396,1368,411,1507],

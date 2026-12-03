@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { plans } from './plans.mjs';
-import { createBuilding, storeyHeight, raisedWingHeight } from './model.mjs';
+import { createBuilding } from './model.mjs';
+import { kitchenClearHeight, storeyHeight } from './section.mjs';
 
 export function startViewer() {
   const byId = id => document.getElementById(id);
@@ -147,7 +148,6 @@ export function startViewer() {
   const visibleBounds = new T.Box3();
   function direction() {
     if (state.view === 'top') return new T.Vector3(0,1,0.0001);
-    // The raised wing sits at greater plan x, which projects left from this elevation.
     if (state.view === 'elevation') return new T.Vector3(0,0,-1);
     return new T.Vector3(0.95,0.89,-1.1);
   }
@@ -189,10 +189,11 @@ export function startViewer() {
       floor.group.visible = showingAll || index === state.floor;
       floor.group.position.y = showingAll ? index * (storeyHeight + (state.exploded ? 1.95 : 0)) : 0;
       for (const wallGroup of floor.walls) wallGroup.scale.y = state.cut ? 0.43 : 1;
+      floor.roof.visible = showingAll && !state.cut && !state.exploded;
     }
     if (state.floor === 3) {
       // Show the actual incoming stairs through the 4F slab opening.
-      scene.add(building.floors[2].stairs);
+      building.root.add(building.floors[2].stairs);
       building.floors[2].stairs.position.y = -storeyHeight;
     } else {
       building.floors[2].group.add(building.floors[2].stairs);
@@ -212,9 +213,9 @@ export function startViewer() {
     for (const floor of building.floors) if (floor.group.visible) visibleBounds.expandByObject(floor.group);
     ground.position.y = state.floor === 3 ? -3.12 : showingAll || state.floor === 0 ? -0.006 : -0.28;
     grid.position.y = ground.position.y + 0.004;
-    ground.visible = grid.visible = !top && !elevation;
+    ground.visible = grid.visible = showingAll && !state.cut && !state.exploded && !top && !elevation;
     datum.visible = elevation && (showingAll || state.floor === 0);
-    byId('hint').textContent = datum.visible ? '地面 ±0.00 m · 廚房 +' + raisedWingHeight.toFixed(2) + ' m'
+    byId('hint').textContent = datum.visible ? '入口 ±0.00 m · 右翼廚房 −1.50 m · 淨高 ' + kitchenClearHeight.toFixed(2) + ' m'
       : elevation ? '滾動縮放 · 右鍵拖曳平移' : '拖曳旋轉 · 滾動縮放 · 右鍵拖曳平移';
     fit(resetCamera);
   }

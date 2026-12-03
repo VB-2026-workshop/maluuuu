@@ -3,66 +3,58 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#202b24">
-  <title>孤島派對｜壯圍海岸</title>
-  <meta name="description" content="沿著宜蘭壯圍的海岸防風林，在七棟建築與沙丘之間自由探索。">
+  <meta name="theme-color" content="#eeede7">
+  <title>孤島派對｜潮水帶來的房客</title>
   <!-- STYLES -->
 </head>
 <body>
-  <div id="view"></div>
-  <div class="shade" aria-hidden="true"></div>
-  <header class="top">
-    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>孤島派對 <small>ISLAND PARTY</small></span></div>
-    <button id="sound" class="sound" type="button" aria-pressed="false">聲音關閉</button>
+  <header class="bar">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>孤島派對<small>潮水帶來的房客</small></span></div>
+    <div class="top-actions">
+      <span id="area">壯圍海岸</span>
+      <button id="section-btn" type="button" aria-expanded="false" hidden>建築剖面 <kbd>M</kbd></button>
+    </div>
   </header>
-  <main>
+  <main class="stage" id="stage">
+    <canvas id="world" aria-label="壯圍海岸 2D 遊戲場景"></canvas>
     <section id="intro" class="intro">
-      <div class="setting">宜蘭壯圍 <span></span> 太平洋海岸</div>
-      <h1>孤島<br>派對<span>。</span></h1>
-      <p class="lede">沿著防風林裡的小徑，走到海邊。</p>
-      <button id="start" class="primary" type="button" disabled>載入場景中</button>
+      <p class="place">宜蘭壯圍</p>
+      <h1>潮水帶來<br>的房客</h1>
+      <p>退潮後，潮池裡留下了一道會動的銀線。</p>
+      <button type="button" id="start" class="primary">走進海邊</button>
     </section>
-    <section id="hud" class="hud" hidden aria-label="角色狀態">
-      <div class="setting">宜蘭壯圍 <span></span> <strong id="zone">海岸防風林</strong></div>
-      <div class="vital">
-        <label for="health">血量</label><progress id="health" max="100" value="100"></progress><output id="health-value" for="health">100</output>
+    <aside id="hud" class="hud" hidden aria-label="故事狀態">
+      <p id="goal"></p>
+      <div id="companion" class="companion" hidden>
+        <span id="eel-label">鰻苗</span>
+        <span id="growth" class="growth" role="img" aria-label="鰻苗成長 0 / 3"><i></i><i></i><i></i></span>
+        <span id="food">食物 0</span>
       </div>
-      <div class="vital">
-        <label for="hunger">飢餓</label><progress id="hunger" max="100" value="48"></progress><output id="hunger-value" for="hunger">48</output>
-      </div>
-      <div class="companion"><span>鰻魚</span><div id="eel" class="eel" role="img" aria-label="鰻魚剩下 9 節"></div></div>
-    </section>
-    <aside id="map" class="map" hidden aria-label="壯圍基地地圖">
-      <canvas id="map-canvas" width="328" height="324" aria-label="七棟房屋、小徑、營火和角色的位置"></canvas>
-      <button id="map-toggle" type="button" aria-expanded="false"><span>基地地圖</span><kbd>M</kbd></button>
     </aside>
-    <div id="touch" class="touch" hidden aria-label="方向控制">
-      <button type="button" data-move="KeyW" aria-label="向前">▲</button>
-      <button type="button" data-move="KeyA" aria-label="向左">◀</button>
-      <button type="button" data-move="KeyS" aria-label="向後">▼</button>
-      <button type="button" data-move="KeyD" aria-label="向右">▶</button>
-    </div>
-    <div id="actions" class="actions" hidden aria-label="互動">
-      <button id="fire" class="action" type="button"><kbd>F</kbd><span>生火</span></button>
-      <button id="eat" class="action" type="button"><kbd>E</kbd><span>烤鰻魚</span></button>
-      <button id="inspect" class="action" type="button" hidden><kbd>Q</kbd><span>看建築</span></button>
-    </div>
-    <div id="notice" class="notice" role="status" hidden></div>
-    <section id="inspection" class="inspection" aria-label="建築模型" hidden>
-      <div class="setting">基地建築</div>
-      <h2 id="house-name"></h2>
-      <div id="floors" class="floors" aria-label="選擇樓層"></div>
-      <button id="exit-house" class="action" type="button"><kbd>Q</kbd><span>回小徑</span></button>
+    <section id="dialogue" class="dialogue" hidden aria-label="對話">
+      <div class="speaker"><strong id="speaker"></strong><span id="role"></span></div>
+      <p id="speech" aria-live="polite"></p>
+      <div class="replies" id="replies"></div>
+      <button id="next" type="button" class="primary">下一句 <kbd>E</kbd></button>
     </section>
-    <section id="ending" class="ending" hidden aria-labelledby="ending-title">
-      <div class="setting">壯圍海岸</div>
-      <h2 id="ending-title">餓倒了。</h2>
-      <p>在飢餓升得太高之前，找個空地生火吃一口。</p>
-      <button id="restart" class="primary" type="button">回到林口</button>
+    <section id="section-panel" class="section-panel" hidden aria-labelledby="section-title">
+      <div><h2 id="section-title">面向大門</h2><button id="section-close" type="button" aria-label="關閉建築剖面">關閉</button></div>
+      <canvas id="drawing" width="700" height="565" aria-label="四層度假屋剖面"></canvas>
+      <p>右翼半地下廚房地坪 −150 cm、淨高 270 cm。其他樓層的樓板間距為 300 cm。</p>
     </section>
-    <p id="error" class="error" role="alert" hidden>這個瀏覽器無法啟動 3D 場景。請開啟硬體加速，或換個支援 WebGL 2 的瀏覽器。</p>
+    <p id="notice" class="notice" hidden role="status"></p>
   </main>
-  <footer class="controls"><span><b>WASD / 方向鍵</b> 移動</span><span><b>Shift</b> 跑步</span><span><b>拖曳</b> 轉視角</span></footer>
+  <footer id="controls" class="bar footer" hidden>
+    <div class="movement">
+      <button type="button" data-dir="-1" aria-label="向左">←</button>
+      <button type="button" data-dir="1" aria-label="向右">→</button>
+      <span>移動</span>
+    </div>
+    <div class="actions">
+      <button id="feed" type="button" hidden><kbd>F</kbd> 餵鰻苗</button>
+      <button id="interact" type="button" class="primary" disabled><kbd>E</kbd> <span id="verb">互動</span></button>
+    </div>
+  </footer>
   <!-- SCRIPT -->
 </body>
 </html>
