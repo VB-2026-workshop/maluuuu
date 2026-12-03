@@ -1,0 +1,49 @@
+name: Publish GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/pages.yml
+      - game/index.html
+      - game/show.html
+      - game/shore.html
+      - game/show-atlas.png
+      - game/audio-credits.md
+      - 'Three.js 模型/index.html'
+      - 'Three.js 模型/四層住宅.glb'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Collect the bundled game and model viewer
+        run: |
+          mkdir -p "$RUNNER_TEMP/site/model"
+          cp game/index.html game/show.html game/shore.html game/show-atlas.png game/audio-credits.md "$RUNNER_TEMP/site/"
+          cp 'Three.js 模型/index.html' 'Three.js 模型/四層住宅.glb' "$RUNNER_TEMP/site/model/"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
