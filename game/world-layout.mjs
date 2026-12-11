@@ -6,10 +6,13 @@ export const shortcut = [[20,47],[15,46],[10,42],[7,38],[4,30]];
 export const campSeats = [.15,1.35,2.93,4.42,5.42].map(angle=>({
   angle,x:24.7+Math.cos(angle)*1.97,z:52.8+Math.sin(angle)*1.88,
 }));
+export const playerChair = campSeats[3];
 export const spawn = { x:29, z:60 };
 export const camp = { x:24.7, z:52.8 };
+export const campTable = { x:27.45, z:55.18 };
+export const forestRescueSite = { x:5.45, z:29.80 };
 export const beachCamp = { x:40.7, z:63.1 };
-const beachTrack=[[spawn.x,spawn.z],[34.55,61.38],[beachCamp.x,beachCamp.z]];
+export const beachTrack=[[spawn.x,spawn.z],[34.55,61.38],[beachCamp.x,beachCamp.z]];
 export const bounds = { left:-35, right:53, near:-32, beach:75 };
 export const door = { x:-2.355, z:4.95 };
 export const seaLevel = -.095;
@@ -21,6 +24,7 @@ const rectangle=(plan,[x1,z1,x2,z2])=>({
   left:xAt(plan,x1),right:xAt(plan,x2),near:zAt(plan,z2),far:zAt(plan,z1),
 });
 export const stairs=rectangle(plans[0],plans[0].stairs[0]);
+export const terraceDoor=rectangle(plans[0],plans[0].doors[1]);
 export const kitchen=rectangle(plans[0],[plans[0].splitX,460,778,1049]);
 const inRect=(x,z,{left,right,near,far})=>x>=left && x<=right && z>=near && z<=far;
 
@@ -79,7 +83,7 @@ export const floors=plans.map((plan,level)=>['left','right'].map(wing=>{
   const elevation=floorElevation(level,wing);
   const region=(x,z)=>withinPolygon(x,z,outline) && !holes.some(hole=>inRect(x,z,hole));
   return {
-    level,wing,elevation,region,flights:[],
+    level,wing,elevation,outline,holes,region,flights:[],
     height:ground?groundHeight:()=>elevation,
     contains:ground?(x,z)=>!excavation(x,z):region,
   };
@@ -97,6 +101,8 @@ for(const [level,plan] of plans.entries()){
     right.flights.push(flight);
   }
 }
+export const kitchenStair=groundFloor.flights[0];
+export const entryStair=groundFloor.flights[1];
 
 export function nextSurface(surface,x,z){
   const margin=.041;
@@ -115,14 +121,22 @@ export function nextSurface(surface,x,z){
     const {left,right,near,far}=flight.span;
     if(z<near || z>far || x<left-.019 || x>right+.019) continue;
     if(surface===flight.left ? x<left+.16 : x>right-.16) return flight;
+    if(flight===entryStair && surface===groundFloor) return null;
   }
   return surface.contains(x,z)?surface:null;
 }
 
-export function areaAt(x,z,surface){
-  const room=surface.span?(surface.height(x)<(surface.left.elevation+surface.right.elevation)/2
+export function floorAt(x,surface){
+  return surface.span?(surface.height(x)<(surface.left.elevation+surface.right.elevation)/2
     ? (surface.left.elevation<surface.right.elevation?surface.left:surface.right)
     : (surface.left.elevation>surface.right.elevation?surface.left:surface.right)):surface;
+}
+
+export const floorName=floor=>floor.level===-1?'B1':`${1+floor.elevation/3}F`;
+
+export function areaAt(x,z,surface){
+  const room=floorAt(x,surface);
+  if(room.level===-1) return 8;
   if(room!==groundFloor) return room.level===0?4:4+room.level;
   if(groundFloor.region(x,z)) return 3;
   if(z>46) return 0;

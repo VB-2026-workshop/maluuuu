@@ -1,9 +1,13 @@
 import * as T from 'three';
-import { beachCamp, beachTrackDistance, bounds, camp, campSeats, excavation, forestPathDistance, groundHeight, kitchen, seaLevel, shoreLine, shoreWaves, shortcut, spawn, stairs, trail, trailDistance } from './world-layout.mjs';
+import { beachCamp, beachTrackDistance, bounds, camp, campSeats, campTable, door, excavation, forestPathDistance, forestRescueSite, groundHeight, kitchen, playerChair, seaLevel, shoreLine, shoreWaves, shortcut, spawn, stairs, trail, trailDistance } from './world-layout.mjs';
 import { glowMaterial, randomSeed, solid, textureMaterial } from './world-materials.mjs';
 
 const rnd=randomSeed(56191);
+const nearRescue=(x,z,radius)=>Math.hypot(x-forestRescueSite.x,z-forestRescueSite.z)<radius;
 const unit=new T.BoxGeometry();
+const tentSite={x:camp.x+5.4,z:camp.z+.75};
+const nearTent=(x,z)=>Math.hypot(x-tentSite.x,z-tentSite.z)<2.8;
+const nearServing=(x,z)=>Math.abs(x-campTable.x)<2.95&&Math.abs(z-campTable.z)<2.30;
 export function box(parent,material,x,y,z,w,h,d){
   const mesh=new T.Mesh(unit,material);
   mesh.position.set(x,y,z);
@@ -183,11 +187,12 @@ function woodland(scene) {
   const scrub=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),solid(0xc0be9d,{flatShading:true}),shrubs.length*2);
   for(const [i,[x,z,setback,size]] of shrubs.entries()){
     const y=groundHeight(x,z);
+    const width=(nearTent(x,z)||nearServing(x,z)) ? .0001 : size;
     for(let spray=0;spray<2;spray++){
       const lobe=rnd()*.35;
-      const h=size*(setback<6?.38:.66);
+      const h=width*(setback<6?.38:.66);
       place(scrub,i*2+spray,x+lobe*(spray===0?-1:1),y+h*.61,z-lobe*.71,
-        size*(1.25+spray*.27),h,size*(.57+spray*.19),rnd()*6.28,.13);
+        width*(1.25+spray*.27),h,width*(.57+spray*.19),rnd()*6.28,.13);
       scrub.setColorAt(i*2+spray,shade.setHex([0x7c8060,0x606d51,0x858061,0x586750][i%4]).multiplyScalar(.84+rnd()*.26));
     }
   }
@@ -214,7 +219,9 @@ function woodland(scene) {
     const x=-49+rnd()*111,z=-35+rnd()*109;
     if((Math.abs(x)<3.7 && Math.abs(z)<6.5) || (forestPathDistance(x,z)<.53 && rnd()<.90) || shoreLine(x)-z<3.8) {i--;continue;}
     const s=.32+rnd()*1.12;
-    place(grass,i,x,groundHeight(x,z)-.02,z,s,s,s,rnd()*6,0);
+    const clear=nearTent(x,z) || nearServing(x,z) || nearRescue(x,z,1.35) || Math.hypot(x-camp.x,z-camp.z)<2.9 || Math.hypot(x-playerChair.x,z-playerChair.z)<.70;
+    const size=clear ? .0001 : s;
+    place(grass,i,x,groundHeight(x,z)-.02,z,size,size,size,rnd()*6,0);
     grass.setColorAt(i,shade.setHex([0x6d7152,0x797957,0x676c55,0x9d8b61][i%4]).multiplyScalar(.51+rnd()*.50));
   }
   scene.add(grass);
@@ -232,7 +239,7 @@ function undergrowth(scene,wind){
       Math.hypot(x-spawn.x,z-spawn.z)<1.85 || shoreLine(x)-z<5) continue;
     const edge=path<3.7;
     if(!edge && rng()>.30+.22*Math.sin(x*.37+z*.31)) continue;
-    const height=(edge?.72:.58)+rng()*(edge?1.40:1.26);
+    const height=2+rng()*.50;
     stems.push([x,z,height]);
     if(rng()<.43) creepers.push([x,z,height]);
   }
@@ -257,6 +264,9 @@ function undergrowth(scene,wind){
     }
   }
   const foliage=new T.BufferGeometry();
+  let tallest=0;
+  for(let i=1;i<ribbons.length;i+=3) tallest=Math.max(tallest,ribbons[i]);
+  for(let i=1;i<ribbons.length;i+=3) ribbons[i]/=tallest;
   foliage.setAttribute('position',new T.Float32BufferAttribute(ribbons,3));
   foliage.setAttribute('color',new T.Float32BufferAttribute(ribbonColors,3));
   foliage.setIndex(bladeIndices);
@@ -275,6 +285,7 @@ function undergrowth(scene,wind){
     node.position.set(x,groundHeight(x,z),z);
     node.scale.set(.74+rng()*.55,h,.74+rng()*.46);
     node.rotation.set(-.14,rng()*6.28,-.24);
+    if(nearTent(x,z)||nearServing(x,z)||nearRescue(x,z,2.45)) node.scale.setScalar(.0001);
     node.updateMatrix();
     longLeaves.setMatrixAt(i,node.matrix);
     longLeaves.setColorAt(i,color.setRGB(.72+rng()*.26,.76+rng()*.24,.73+rng()*.19));
@@ -284,6 +295,8 @@ function undergrowth(scene,wind){
     node.position.set(x+Math.cos(ang)*radius,groundHeight(x,z)+h*(.24+j*.045),z+Math.sin(ang)*radius);
     node.scale.set(.34+rng()*.24,.13+rng()*.19,.31+rng()*.25);
     node.rotation.set(.41,ang,.38);
+    const {x:leafX,z:leafZ}=node.position;
+    if(nearTent(leafX,leafZ)||nearServing(leafX,leafZ)||nearRescue(leafX,leafZ,1.85)) node.scale.setScalar(.0001);
     node.updateMatrix();
     vineLeaves.setMatrixAt(i*5+j,node.matrix);
     vineLeaves.setColorAt(i*5+j,color.setHex([0x3d512b,0x4b6030,0x576439][j%3]));
@@ -320,12 +333,13 @@ function coastalPowerLine(scene){
   }
 }
 
-function tent(scene,x,z,turn,material,size){
+function tent(scene,x,z,turn,material,size,front=true){
   const roof=new T.BufferGeometry();
   const base=[[-1.65,0,-1.35],[1.65,0,-1.35],[1.65,0,1.35],[-1.65,0,1.35]];
   const top=[[0,1.64,-1.15],[0,1.64,1.12]];
   const vertices=[],uv=[];
-  for(const facet of [[base[0],top[0],base[1]],[base[3],base[2],top[1]],[base[0],base[3],top[1]],[base[0],top[1],top[0]],[base[1],top[0],top[1]],[base[1],top[1],base[2]]]){
+  const frontFacets=front?[[base[3],base[2],top[1]]]:[];
+  for(const facet of [[base[0],top[0],base[1]],...frontFacets,[base[0],base[3],top[1]],[base[0],top[1],top[0]],[base[1],top[0],top[1]],[base[1],top[1],base[2]]]){
     vertices.push(...facet.flat());
     uv.push(0,1,.5,0,1,1);
   }
@@ -339,6 +353,113 @@ function tent(scene,x,z,turn,material,size){
   scene.add(mesh);
   const seams=new T.LineSegments(new T.EdgesGeometry(roof),new T.LineBasicMaterial({color:0x776347}));
   mesh.add(seams);
+  return mesh;
+}
+
+export function torchPickup(parent,x,y,z){
+  const torch=new T.Group();
+  torch.position.set(x,y,z);
+  torch.rotation.y=.33;
+  parent.add(torch);
+  function part(material,radius,length,offset){
+    const body=new T.Mesh(new T.CylinderGeometry(radius,radius,length,12),material);
+    body.rotation.x=Math.PI*.5;
+    body.position.z=offset;
+    torch.add(body);
+  }
+  const brass=solid(0x9b7753);
+  part(solid(0x26323a),.044,.27,0);
+  part(brass,.064,.09,.127);
+  part(solid(0xe0b88b,{emissive:0xb57e54,emissiveIntensity:.75}),.052,.012,.177);
+  box(torch,brass,0,.045,0,.043,.018,.046);
+  const beacon=new T.Sprite(glowMaterial(0xf3c37b));
+  beacon.position.set(0,.055,.179);
+  beacon.scale.set(.25,.25,1);
+  torch.add(beacon);
+  torch.updateWorldMatrix(true,true);
+  const center=torch.getWorldPosition(new T.Vector3());
+  const clickBox=new T.Box3().setFromObject(torch).expandByScalar(.07);
+  return {
+    x:center.x,z:center.z,height:center.y,clickBox,
+    take(){torch.visible=false;},
+  };
+}
+
+function playerTent(scene,x,z,cloth){
+  const angle=-.65;
+  const canopy=tent(scene,x,z,angle,cloth,1,false);
+  const height=1.16, topZ=1.35-.23*height/1.64;
+  const left=[-.63,0,1.35],right=[.63,0,1.35];
+  const topLeft=[-.41,height,topZ],topRight=[.41,height,topZ],peak=[0,1.64,1.12];
+  const brass=solid(0x9b7753),zipper=solid(0x3e3b34);
+  let open=false;
+
+  function panels(parent,material,triangles){
+    const vertices=triangles.flat();
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices.flat(),3));
+    geometry.setAttribute('uv',new T.Float32BufferAttribute(vertices.flatMap(([x,y])=>[(x+1.65)/3.3,y/1.64]),2));
+    geometry.computeVertexNormals();
+    parent.add(new T.Mesh(geometry,material));
+  }
+
+  panels(canopy,cloth,[
+    [[-1.65,0,1.35],left,topLeft], [[-1.65,0,1.35],topLeft,peak],
+    [topLeft,topRight,peak], [topRight,right,[1.65,0,1.35]], [topRight,[1.65,0,1.35],peak],
+  ]);
+  const flap=new T.Group();
+  const doorCloth=cloth.clone();
+  doorCloth.color.set(0x777757);
+  panels(flap,doorCloth,[[left,right,topRight],[left,topRight,topLeft]]);
+  box(flap,zipper,0,height*.5,(topZ+1.35)*.5+.017,.025,height,.02).rotation.x=-.14;
+  box(flap,brass,.024,.34,1.32,.061,.11,.028);
+  canopy.add(flap);
+  const roll=new T.Mesh(new T.CylinderGeometry(.057,.057,.91,10),doorCloth);
+  roll.rotation.z=Math.PI*.5;
+  roll.position.set(0,height,topZ+.025);
+  roll.visible=false;
+  canopy.add(roll);
+  box(canopy,solid(0x4a493a),0,.028,0,2.50,.048,2.52);
+  box(canopy,solid(0x675940),.39,.135,-.45,.44,.25,.39);
+
+  const torch=torchPickup(canopy,.39,.31,-.45);
+  const boxLight=new T.PointLight(0xf4c28a,0,2.4,2);
+  boxLight.position.set(.39,.66,-.39);
+  canopy.add(boxLight);
+
+  canopy.updateWorldMatrix(true,true);
+  const doorPosition=canopy.localToWorld(new T.Vector3(0,0,1.37));
+  const doorHitBox=new T.Box3().setFromObject(flap).expandByScalar(.065);
+  const sine=Math.sin(angle),cosine=Math.cos(angle);
+  const local=(wx,wz)=>[(wx-x)*cosine-(wz-z)*sine,(wx-x)*sine+(wz-z)*cosine];
+  const inside=([lx,lz])=>Math.abs(lx)<1.56 && lz>-1.28 && lz<1.32;
+
+  return {
+    door:{x:doorPosition.x,z:doorPosition.z,clickBox:doorHitBox},
+    torch,
+    isOpen:()=>open,
+    contains(wx,wz){return inside(local(wx,wz));},
+    crouch(wx,wz){
+      const point=local(wx,wz);
+      return inside(point) || open && Math.abs(point[0])<.61 && point[1]<1.88 && point[1]>=1.32;
+    },
+    blocks(fromX,fromZ,nextX,nextZ){
+      if(Math.abs(nextX-x)>2.2 || Math.abs(nextZ-z)>2.2) return false;
+      const from=local(fromX,fromZ),next=local(nextX,nextZ);
+      if(inside(from) && inside(next)){
+        return Math.abs(next[0])>.65 && Math.abs(next[0])>Math.abs(from[0]) || next[1]<-1.09 && next[1]<from[1];
+      }
+      if(!inside(from) && !inside(next)) return false;
+      return !open || Math.min(from[1],next[1])<1.18 || Math.max(Math.abs(from[0]),Math.abs(next[0]))>.54;
+    },
+    toggle(){
+      open=!open;
+      flap.visible=!open;
+      roll.visible=open;
+      boxLight.intensity=open?1.8:0;
+      return open;
+    },
+  };
 }
 
 function light(scene, x,y,z, intensity, distance){
@@ -354,10 +475,26 @@ function camping(scene) {
   const fabric=textureMaterial('linen',0x8d8361);
   fabric.side=T.DoubleSide;
   const dark=solid(0x292d24);
-  tent(scene,x+4.6,z+.6,-.65,fabric,1);
-  tent(scene,x-3.7,z+1.2,.43,fabric,.92);
-  tent(scene,x-4.5,z-3.9,1.04,fabric,.79);
+  const shelters=new T.Group();
+  scene.add(shelters);
+  const shelterTent=playerTent(shelters,tentSite.x,tentSite.z,fabric);
+  tent(shelters,x-3.7,z+1.2,.43,fabric,.92);
+  tent(shelters,x-4.5,z-3.9,1.04,fabric,.79);
   const y=groundHeight(x,z);
+  // One campsite lantern marks the start of the path into the trees.
+  const trailLamp={x:23.21,z:50.92};
+  const lampY=groundHeight(trailLamp.x,trailLamp.z);
+  const lanternMetal=solid(0x554a35,{metalness:.34});
+  const lanternGlass=solid(0xf0b75e,{emissive:0xffa744,emissiveIntensity:2.05});
+  box(scene,wood,trailLamp.x,lampY+.39,trailLamp.z,.093,.78,.093);
+  box(scene,lanternMetal,trailLamp.x,lampY+.79,trailLamp.z,.25,.078,.22);
+  box(scene,lanternGlass,trailLamp.x,lampY+.95,trailLamp.z,.16,.233,.14);
+  box(scene,lanternMetal,trailLamp.x,lampY+1.10,trailLamp.z,.24,.064,.20);
+  const trailHalo=new T.Sprite(glowMaterial(0xe5a14b));
+  trailHalo.scale.set(.97,.97,1);
+  trailHalo.position.set(trailLamp.x,lampY+.95,trailLamp.z);
+  scene.add(trailHalo);
+  light(scene,trailLamp.x,lampY+1.04,trailLamp.z,13.5,6.8).name='林口的露營燈';
   const shelter=new T.BufferGeometry();
   const tarp=[-3,2.17,-3.1, 3,2.6,-3.2, 2.9,1.88,1.3, -3,2.17,-3.1, 2.9,1.88,1.3, -2.8,2.01,1.5];
   shelter.setAttribute('position',new T.Float32BufferAttribute(tarp,3));
@@ -365,19 +502,25 @@ function camping(scene) {
   shelter.computeVertexNormals();
   const tarpMesh=new T.Mesh(shelter,solid(0x413b28,{side:T.DoubleSide,map:fabric.map}));
   tarpMesh.position.set(x,y,z);
-  scene.add(tarpMesh);
+  shelters.add(tarpMesh);
   for(const [dx,dy,dz] of [[-3,2.17,-3.1],[3,2.6,-3.2],[2.9,1.88,1.3],[-2.8,2.01,1.5]]){
-    box(scene,wood,x+dx,y+dy*.5,z+dz,.07,dy,.07);
+    box(shelters,wood,x+dx,y+dy*.5,z+dz,.07,dy,.07);
   }
-  for(const {angle:a,x:cx,z:cz} of campSeats){
+  const chairHitBox=new T.Box3();
+  for(const seat of campSeats){
+    const {angle:a,x:cx,z:cz}=seat;
     const group=new T.Group();
     group.position.set(cx,groundHeight(cx,cz),cz);
     group.rotation.y=-a-Math.PI*.5;
-    const cloth=a===.15?solid(0x52564b):dark;
+    const cloth=seat===playerChair?solid(0x6f6251):a===.15?solid(0x52564b):dark;
     box(group,cloth,0,.41,0,.52,.048,.46);
     box(group,cloth,0,.65,-.23,.52,.45,.047).rotation.x=-.16;
     for(const dx of [-.21,.21]) for(const dz of [-.17,.17]) box(group,wood,dx,.21,dz,.027,.43,.027);
     scene.add(group);
+    if(seat===playerChair){
+      for(const dx of [-.25,.25]) box(group,wood,dx,.58,-.015,.065,.038,.40);
+      chairHitBox.setFromObject(group).expandByScalar(.04);
+    }
   }
   const stone=new T.DodecahedronGeometry(.21,0);
   for(let i=0;i<11;i++){
@@ -402,19 +545,19 @@ function camping(scene) {
   const sparks=new T.Points(geometry,new T.PointsMaterial({color:0xff9b56,size:.037,transparent:true,opacity:.79,depthWrite:false}));
   sparks.frustumCulled=false;
   scene.add(sparks);
-  const firelight=light(scene,x,y+.65,z,31,12);
+  const firelight=light(scene,x,y+.65,z,22,12);
   const haze=new T.Sprite(glowMaterial(0xb75a24));
   haze.position.set(x,y+.59,z);
-  haze.scale.set(3.6,3.2,1);
+  haze.scale.set(2.85,2.45,1);
   scene.add(haze);
-  return (time,disturbed)=>{
+  function updateFire(time,disturbed){
     const pulse=disturbed?.37+Math.max(0,Math.sin(time*19))*.44:1;
-    firelight.intensity=(33+Math.sin(time*12.61)*3.2+Math.sin(time*26.75)*2.0)*pulse;
+    firelight.intensity=(22+Math.sin(time*12.61)*2.8+Math.sin(time*26.75)*1.7)*pulse;
     flames.forEach((flame,i)=>{
       flame.scale.set(.81+Math.sin(time*10.9+i)*.19,(.51+Math.sin(time*12.8+i*.61)*.36+.23)*pulse,1);
       flame.rotation.z=Math.sin(time*7.4+i)*.33-.11;
       flame.material.color.setHex([0xffa24e,0xe66a27,0xffd38b][i%3])
-        .multiplyScalar(1.25+(i%3===2?1.32:.48)+Math.sin(time*15+i)*.13);
+        .multiplyScalar(.91+(i%3===2?.84:.30)+Math.sin(time*15+i)*.12);
     });
     for(let i=0;i<embers.length;i+=3){
       const s=(time*.62+i*.093)%1;
@@ -423,7 +566,8 @@ function camping(scene) {
       embers[i+2]=z+Math.cos(i*8.1)*(.20+s*.27);
     }
     geometry.attributes.position.needsUpdate=true;
-  };
+  }
+  return {chairHitBox,shelterTent,updateFire,packShelters(){shelters.visible=false;}};
 }
 
 function beachCamping(scene){
@@ -445,35 +589,12 @@ function beachCamping(scene){
 
 function markTrail(scene) {
   const wood=textureMaterial('wood',0x67513d);
-  const dead=new T.MeshBasicMaterial({color:0x685747});
-  const glow=glowMaterial(0xa26631);
-  const active=[];
   for(const [i,[x,z]] of trail.slice(2,-1).entries()){
     const y=groundHeight(x+.83,z);
     const height=i%2===1?.28:.62;
     const post=box(scene,wood,x+.83,y+height*.5,z,.075,height,.075);
-    if(i%2===1){
-      post.rotation.z=-.38;
-      box(scene,dead,x+.88,y+.18,z,.07,.052,.07);
-      continue;
-    }
-    const ember=new T.MeshBasicMaterial({color:0xb57c45});
-    box(scene,ember,x+.83,y+height,z,.07,.037,.07);
-    const lamp=new T.Sprite(glow.clone());
-    lamp.position.set(x+.83,y+height,z);
-    lamp.scale.set(.33,.33,1);
-    scene.add(lamp);
-    active.push({lamp,ember,x,z});
+    if(i%2===1) post.rotation.z=-.38;
   }
-  return (time,player,disturbed)=>{
-    for(const [i,{lamp,ember,x,z}] of active.entries()){
-      const signal=Math.sin(time*7.8+i*1.6)+Math.sin(time*15.1+i);
-      const close=Math.hypot(player.x-x,player.z-z)<5;
-      const out=disturbed && close || i>0 && signal<-1.16;
-      lamp.material.opacity=out?.035:.53+signal*.16;
-      ember.color.setHex(out?0x30251d:i===0?0xc18a55:0x9d7148);
-    }
-  };
 }
 
 function abandonedNet(scene){
@@ -516,13 +637,13 @@ export function buildLandscape(scene) {
   const { trees,wind }=woodland(scene);
   undergrowth(scene,wind);
   coastalPowerLine(scene);
-  const updateFire=camping(scene);
+  const {chairHitBox,shelterTent,updateFire,packShelters}=camping(scene);
   beachCamping(scene);
-  const updateTrail=markTrail(scene);
+  markTrail(scene);
   const net=abandonedNet(scene);
   const nightFog=new T.Color(0x11191d), morningFog=new T.Color(0xa58b79);
   let now=0, tugAt=-Infinity;
-  return {trees, tugNet(){tugAt=now;}, update(time,camera,disturbed,daybreak=0){
+  return {trees,chairHitBox,shelterTent,packShelters,tugNet(){tugAt=now;}, update(time,camera,disturbed,daybreak=0){
     now=time;
     sky.position.copy(camera.position);
     clock.value=wind.value=time;
@@ -534,6 +655,5 @@ export function buildLandscape(scene) {
     const t=time-tugAt;
     net.position.y=t<1.72?Math.sin(t*10.3)*Math.max(0,1-t/1.72)*.12:0;
     updateFire(time,disturbed);
-    updateTrail(time,camera.position,disturbed);
   }};
 }

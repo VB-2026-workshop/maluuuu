@@ -33,6 +33,7 @@ export function createSceneCues(audio,notify){
       tick(0);
       return true;
     },
+    isPlaying(steps){return active?.steps===steps;},
     tick,
     clear,
   };

@@ -37,7 +37,7 @@ export function buildOutdoorClues(scene,landscape,audio,notify,cues){
   let searched=false, lit=false;
 
   return [
-    {...drift,reach:1.48,area:0,focus:true,label:()=>'撿起漂流木旁的玻璃瓶',
+    {...drift,promptY:driftY+.20,reach:1.48,area:0,focus:true,label:()=>'撿起漂流木旁的玻璃瓶',
       use(){
         audio.event('shoreGlass',{...drift,y:driftY+.20});
         container.rotation.x=1.11;
@@ -47,7 +47,7 @@ export function buildOutdoorClues(scene,landscape,audio,notify,cues){
         }
         notify('瓶裡有一張濕掉的便條。還讀得出的只有一句：「如果我今晚沒回來，就去找窗邊的燈。」',7.4);
       }},
-    {x:14.2,z:45.89,reach:1.72,area:1,focus:true,label:()=>'撥開路邊的舊漁網',
+    {x:14.2,z:45.89,promptY:groundHeight(14.2,45.89)+.65,reach:1.72,area:1,focus:true,label:()=>'撥開路邊的舊漁網',
       use(){
         if(cues.play([
           {at:0,text:'你拉起網角。網下卡著一根斷掉的手電筒掛繩。',hold:3.6},
@@ -56,7 +56,7 @@ export function buildOutdoorClues(scene,landscape,audio,notify,cues){
             effect(){landscape.tugNet();}},
         ],{duration:4.3})) landscape.tugNet();
       }},
-    {...trailLamp,reach:1.74,area:1,label:()=>lit?'熄掉林口的提燈':'點亮林口的提燈',
+    {...trailLamp,promptY:lampY+.76,reach:1.74,area:1,label:()=>lit?'熄掉林口的提燈':'點亮林口的提燈',
       use(){
         lit=!lit;
         light.intensity=lit?12:0;

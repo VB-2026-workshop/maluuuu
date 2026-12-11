@@ -26,11 +26,13 @@ async function buildPage(templateFile, styleFile, entry, destination, media = ''
 }
 
 const contours = await readFile(path('site-contours.png'));
-const [scream, cry] = await Promise.all(['ghost-scream.mp3', 'ghost-cry.ogg'].map(name=>readFile(path(name))));
-const voices = {
-  scream: 'data:audio/mpeg;base64,' + scream.toString('base64'),
-  cry: 'data:audio/ogg;base64,' + cry.toString('base64'),
-};
+const recordings = {scream:'scream.mp3',cry:'cry.ogg',breath:'breath.mp3',gasp:'gasp.mp3',shriek:'shriek.mp3',wail:'wail.mp3'};
+const voices=Object.fromEntries(await Promise.all(Object.entries(recordings).map(async ([key,name])=>{
+  const bytes=await readFile(path('ghost-'+name));
+  return [key,`data:audio/${name.endsWith('.ogg')?'ogg':'mpeg'};base64,`+bytes.toString('base64')];
+})));
+const broadcast=await readFile(path('camp-broadcast.wav'));
+voices.broadcast=`data:audio/wav;base64,${broadcast.toString('base64')}`;
 await Promise.all([
   buildPage('world.template.html', 'world.css', 'world.mjs', 'index.html', mediaScript(contours, undefined, voices)),
   buildPage('show.template.html', 'show.css', 'show.mjs', 'show.html', mediaScript(contours, await readApparition())),

@@ -1,13 +1,19 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createBuilding } from '../Three.js 模型/src/model.mjs';
-import { circleTouchesBox, staticCollision } from './world-collision.mjs';
-import { door } from './world-layout.mjs';
+import { circleTouchesBox, playerRadius, staticCollision } from './world-collision.mjs';
+import { door,entryStair,floors as walkingFloors,groundFloor,terraceDoor } from './world-layout.mjs';
 import { box } from './world-coast.mjs';
+import { buildGhost } from './world-ghosts.mjs';
+import { buildTerraceStatue } from './world-statue.mjs';
+import { hatch } from './world-basement.mjs';
+import { buildVisitor } from './world-visitor.mjs';
 import { glowMaterial, solid, textureMaterial } from './world-materials.mjs';
 
-function materialForScene(source, concrete, tile, wood){
+function materialForScene(object, concrete, tile, wood, windowGlass){
+  const source=object.material;
   const name=source.name;
+  if(object.name==='窗玻璃') return windowGlass;
   if(name==='glass') return solid(0x53675f,{name,transparent:true,opacity:.28,depthWrite:false,roughness:.3});
   if(['wall','partition','foundation','slab','roof','outdoor'].includes(name)){
     return solid({wall:0xa69e86,partition:0x9e957a,foundation:0x665e4e,slab:0x908874,roof:0x6e6b5a,outdoor:0x817961}[name],
@@ -16,6 +22,60 @@ function materialForScene(source, concrete, tile, wood){
   if(name==='tile') return tile;
   if(['wood','joinery','furniture'].includes(name)) return wood;
   return solid(source.color.clone().multiplyScalar(.68),{name});
+}
+
+function glazedPane(){
+  const canvas=document.createElement('canvas');
+  canvas.width=96;
+  canvas.height=128;
+  const ink=canvas.getContext('2d');
+  const reflection=ink.createLinearGradient(4,10,91,115);
+  reflection.addColorStop(0,'#81989c');
+  reflection.addColorStop(.25,'#bac7c1');
+  reflection.addColorStop(.36,'#8aa3aa');
+  reflection.addColorStop(.69,'#6b838b');
+  reflection.addColorStop(.82,'#a7b6b1');
+  reflection.addColorStop(1,'#798d92');
+  ink.fillStyle=reflection;
+  ink.fillRect(0,0,96,128);
+  ink.strokeStyle='#c5d7d9';
+  ink.lineWidth=2;
+  ink.strokeRect(1,1,94,126);
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  return solid(0xb8cfd0,{name:'窗玻璃',map,transparent:true,opacity:.47,depthWrite:false,
+    emissive:0x34484d,emissiveIntensity:.29,roughness:.19,metalness:.16});
+}
+
+function buildTerraceDoor(scene,glass){
+  const {left,right,near,far}=terraceDoor;
+  const z=(near+far)/2,mid=(left+right)/2;
+  const width=(right-left)/2;
+  const frame=solid(0x65706a,{metalness:.24});
+  const sliding=new T.Group();
+  scene.add(sliding);
+  const fixedWidth=width-.044;
+  function leaf(parent,x,depth,w){
+    box(parent,glass,x,1.045,depth,w-.052,2.025,.023);
+    for(const dx of [-1,1]) box(parent,frame,x+dx*(w-.034)/2,1.045,depth,.034,2.08,.055);
+    for(const y of [.026,2.066]) box(parent,frame,x,y,depth,w,.043,.055);
+  }
+  leaf(scene,(mid+right)/2,z-.026,fixedWidth);
+  leaf(sliding,(left+mid)/2,z+.027,fixedWidth);
+  box(sliding,frame,mid-.094,1.025,z+.075,.024,.148,.056);
+  for(const y of [.017,2.087]) box(scene,frame,mid,y,z,right-left,.034,.12);
+  let open=false;
+  return {
+    isOpen:()=>open,
+    toggle(){open=!open;return open;},
+    blocks(x,zAt,height){
+      if(height+.035>2.1 || height+1.59<.04 || Math.abs(zAt-z)>.24) return false;
+      const shift=sliding.position.x;
+      return circleTouchesBox(x,zAt,mid,right,z-.056,z+.012) ||
+        circleTouchesBox(x,zAt,left+shift,mid+shift,z+.008,z+.065);
+    },
+    update(dt){sliding.position.x=T.MathUtils.damp(sliding.position.x,open?width-.045:0,9,dt);},
+  };
 }
 
 function lantern(scene,x,y,z,strength,color=0xffad62){
@@ -108,18 +168,79 @@ function clearGamePassages(floors){
   }
 }
 
+function trimWallsBelowStairs(walls,stairs,storeyY){
+  const treads=stairs.children.filter(mesh=>mesh.name==='踏階');
+  const first=treads[0],last=treads.at(-1);
+  const left=last.position.x-last.scale.x/2, right=first.position.x+first.scale.x/2;
+  const near=first.position.z-first.scale.z/2, far=first.position.z+first.scale.z/2;
+  const slope=Math.abs((last.position.y-first.position.y)/(last.position.x-first.position.x));
+  const clearance=playerRadius*slope+.025;
+  for(const wall of [...walls.children]){
+    if(wall.name!=='牆') continue;
+    const minX=wall.position.x-wall.scale.x/2, maxX=wall.position.x+wall.scale.x/2;
+    const minZ=wall.position.z-wall.scale.z/2, maxZ=wall.position.z+wall.scale.z/2;
+    if(minX<left-.001 || maxX>right+.001 || minZ<near-.024 || maxZ>far+.024) continue;
+    const bottom=wall.position.y-wall.scale.y/2, top=wall.position.y+wall.scale.y/2;
+    const sections=treads.map(tread=>({
+      from:Math.max(minX,tread.position.x-tread.scale.x/2),
+      to:Math.min(maxX,tread.position.x+tread.scale.x/2),
+      top:Math.min(top,storeyY+tread.position.y-tread.scale.y/2),
+    })).filter(section=>section.to-section.from>.001);
+    if(!sections.some(section=>section.top<top)) continue;
+    wall.removeFromParent();
+    for(const section of sections){
+      if(section.top<=bottom) continue;
+      const support=wall.clone();
+      support.position.x=(section.from+section.to)/2;
+      support.position.y=(bottom+section.top)/2;
+      support.scale.x=section.to-section.from;
+      support.scale.y=section.top-bottom;
+      support.userData.stairClearance=clearance;
+      walls.add(support);
+    }
+  }
+}
+
 export function buildHouse(scene){
+  const initialObjects=new Set(scene.children);
   const {root,floors}=createBuilding();
   root.rotation.y=Math.PI;
   clearGamePassages(floors);
+  trimWallsBelowStairs(floors[0].walls[0],floors[1].stairs.children[0],floors[1].group.position.y);
+  // Enclose the return flight so the one-storey hall cannot see through its treads.
+  const returnFlight=floors[0].stairs.children[1];
+  for(const step of [...returnFlight.children]){
+    if(step.name==='踢面') returnFlight.remove(step);
+    else if(step.name==='踏階'){
+      const top=step.position.y+step.scale.y/2;
+      step.position.y=top/2;
+      step.scale.y=top;
+    }
+  }
   root.updateMatrixWorld(true);
-  const colliders=[];
+  const loungeTable=floors[0].group.getObjectByName('櫃體');
+  const tabletop=new T.Box3().setFromObject(loungeTable);
+  const note=new T.Group();
+  note.name='客廳茶几上的便條';
+  note.position.set((tabletop.min.x+tabletop.max.x)/2-.12,tabletop.max.y+.011,
+    (tabletop.min.z+tabletop.max.z)/2+.049);
+  note.rotation.y=-.30;
+  const sheet=solid(0xcbb88a),ink=solid(0x625a43);
+  box(note,sheet,0,0,0,.205,.010,.139);
+  box(note,solid(0x9d8b60),-.054,.014,0,.095,.012,.139).rotation.z=-.19;
+  for(let i=0;i<3;i++) box(note,ink,.039,.008,-.036+.025*i,.069-i*.012,.0015,.003);
+  scene.add(note);
+  const loungeClue={x:note.position.x,z:note.position.z,clickBox:new T.Box3().setFromObject(note).expandByScalar(.082)};
+  const colliders=[],mapWalls=[];
   const furniture=new Set(['檯面','櫃體','雙人床','沙發','浴缸','圓形浴池','吧台','椅子','桌面','茶几','洗手台','馬桶']);
   for(const level of floors){
     for(const wall of level.walls){
       for(const mesh of wall.children){
         if(!['牆','過梁','窗台牆','窗玻璃'].includes(mesh.name)) continue;
-        colliders.push(new T.Box3().setFromObject(mesh));
+        const bounds=new T.Box3().setFromObject(mesh);
+        bounds.max.y-=mesh.userData.stairClearance??0;
+        colliders.push(bounds);
+        mapWalls.push(bounds);
       }
     }
     level.group.traverse(object=>{
@@ -129,6 +250,8 @@ export function buildHouse(scene){
       if(object.isMesh && object.name==='玻璃欄杆') colliders.push(new T.Box3().setFromObject(object));
     });
   }
+  const statue=buildTerraceStatue(scene,terraceDoor);
+  colliders.push(statue.hitBox);
   const blocksStatic=staticCollision(colliders);
 
   const concrete=textureMaterial('concrete',0xa9a18d);
@@ -136,12 +259,15 @@ export function buildHouse(scene){
   tile.bumpMap=tile.map;
   tile.bumpScale=.021;
   const wood=textureMaterial('wood',0x795c3f);
+  const windowGlass=glazedPane();
+  const rearDoor=buildTerraceDoor(scene,windowGlass);
   const materials=new Map(), bins=new Map();
   const scale=new T.Vector3();
   root.traverse(object=>{
     if(!object.isMesh) return;
-    if(!materials.has(object.material)) materials.set(object.material,materialForScene(object.material,concrete,tile,wood));
-    const material=materials.get(object.material);
+    const key=object.name==='窗玻璃'?'窗玻璃':object.material;
+    if(!materials.has(key)) materials.set(key,materialForScene(object,concrete,tile,wood,windowGlass));
+    const material=materials.get(key);
     const part=object.geometry.index?object.geometry.toNonIndexed():object.geometry.clone();
     part.applyMatrix4(object.matrixWorld);
     object.matrixWorld.decompose(new T.Vector3(),new T.Quaternion(),scale);
@@ -156,7 +282,7 @@ export function buildHouse(scene){
         }
       }
     }
-    if(material.map && material!==wood){
+    if(material.map && material!==wood && material!==windowGlass){
       const p=part.attributes.position,n=part.attributes.normal,u=part.attributes.uv;
       for(let i=0;i<p.count;i++){
         const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
@@ -195,9 +321,10 @@ export function buildHouse(scene){
   }
   const hallLight=lantern(scene,-1.56,6.83,1.14,4.6,0xdeb080);
   lantern(scene,-.41,1.14,3.47,3.4,0xe7bd81);
+  lantern(scene,statue.x-.36,2.10,statue.z+.38,.88,0xafb7ab);
   const plaqueEdge=solid(0x3d4038,{roughness:.74});
-  mountPlaque(scene,floors[0].walls[0],'廚房',[-.49,1.43,.56],[0,0,-1],plaqueEdge);
-  for(const [level,label] of ['2F','3F','4F'].entries()){
+  mountPlaque(scene,floors[0].walls[0],'0.5F',[-.49,1.43,.56],[0,0,-1],plaqueEdge);
+  for(const [level,label] of ['1.5F','2.5F','3.5F'].entries()){
     mountPlaque(scene,floors[level+1].walls[1],label,[2.15,2.91+level*3,3.84],[1,0,0],plaqueEdge);
   }
 
@@ -206,7 +333,27 @@ export function buildHouse(scene){
   book.rotation.y=.21;
   const leaf=box(scene,solid(0xb8a27a),counter.x,counter.y+.023,counter.z,.247,.009,.317);
   leaf.rotation.y=.21;
+  const bookHitBox=new T.Box3().setFromObject(book).expandByScalar(.094);
   const handlamp=box(scene,fixture,2.60,-.41,3.1,.115,.25,.115);
+  const hatchCover=box(scene,wood,hatch.x,hatch.y+.025,hatch.z,.78,.05,.68);
+  box(scene,plaqueEdge,hatch.x,hatch.y+.067,hatch.z+.19,.19,.044,.033);
+  const hatchHitBox=new T.Box3().setFromObject(hatchCover).expandByScalar(.12);
+
+  const roomDoor={x:-1.93,y:6,z:1.34};
+  const partition=solid(0x97917c,{map:concrete.map});
+  const passage=[[-2.85,-2.48],[-1.38,.71]];
+  for(const [a,b] of passage){
+    const wall=box(scene,partition,(a+b)/2,7.50,roomDoor.z,b-a,3,.12);
+    mapWalls.push(new T.Box3().setFromObject(wall));
+  }
+  box(scene,partition,roomDoor.x,8.61,roomDoor.z,1.10,.78,.12);
+  const lock=box(scene,wood,roomDoor.x,7.05,roomDoor.z,1.09,2.10,.097);
+  const handle=box(scene,plaqueEdge,roomDoor.x+.37,7.04,roomDoor.z+.065,.16,.055,.062);
+  const roomHitBox=new T.Box3().setFromObject(lock).expandByScalar(.08);
+  let roomUnlocked=false;
+  const houseLights=scene.children.filter(object=>object.isLight&&!initialObjects.has(object));
+  const lightHalos=scene.children.filter(object=>object.isSprite&&!initialObjects.has(object));
+  let power=true;
   const cabinet=new T.Group();
   cabinet.position.set(2.354,-1.065,4.90);
   scene.add(cabinet);
@@ -218,176 +365,55 @@ export function buildHouse(scene){
   let lampOn=true;
   let hingeSine=0,hingeCosine=1;
   return {
+    rearDoor,statue,loungeClue,bookHitBox,hatchHitBox,mapWalls,roomDoor:{...roomDoor,clickBox:roomHitBox},
+    unlockRoom(){roomUnlocked=true;lock.visible=handle.visible=false;},
+    roomUnlocked:()=>roomUnlocked,
+    powerIsOn:()=>power,
+    cutPower(){
+      power=false;
+      for(const source of houseLights) source.intensity=0;
+      for(const halo of lightHalos) halo.visible=false;
+      fixture.emissiveIntensity=0;
+      handlamp.visible=false;
+    },
     isOpen:()=>open,
     toggleDoor(){ open=!open;return open; },
-    toggleLight(){lampOn=!lampOn;return lampOn;},
+    toggleLight(){if(!power) return false;lampOn=!lampOn;return lampOn;},
     stirCabinet(time){cabinetAt=time;},
     flickerHall(time){hallAt=time;},
-    blocks(x,z,height){
+    blocks(x,z,height,surface){
+      if(height>=5.72&&height<7.9&&Math.abs(z-roomDoor.z)<.21){
+        if(passage.some(([a,b])=>x>a-.15&&x<b+.15)) return true;
+        if(!roomUnlocked&&Math.abs(x-roomDoor.x)<.69) return true;
+      }
       if(height<2.07 && height>-.5 && Math.abs(x-door.x)<1.0 && Math.abs(z-door.z)<1.1){
         const dx=x-hinge.position.x,dz=z-hinge.position.z;
         const localX=dx*hingeCosine-dz*hingeSine, localZ=dx*hingeSine+dz*hingeCosine;
         if(circleTouchesBox(localX,localZ,0,.92,-.047,.047)) return true;
       }
-      return blocksStatic(x,z,height);
+      if(surface===groundFloor){
+        const {left,right,near,far}=entryStair.span;
+        if(circleTouchesBox(x,z,left+.23,right,near,far) || walkingFloors[1][1].region(x,z)) return true;
+      }
+      return rearDoor.blocks(x,z,height) || blocksStatic(x,z,height);
     },
     update(time,dt){
+      rearDoor.update(dt);
       hinge.rotation.y=T.MathUtils.damp(hinge.rotation.y,open?1.57:0,7,dt);
       hingeSine=Math.sin(hinge.rotation.y);
       hingeCosine=Math.cos(hinge.rotation.y);
-      porch.intensity=16.5+Math.sin(time*14)*.59;
-      cellar.intensity=lampOn?15.5+Math.sin(time*12)*1.5+Math.sin(time*31)*.9:2.8;
-      handlamp.visible=lampOn;
-      bulb.material.emissiveIntensity=lampOn?1.55:.12;
+      if(power){
+        porch.intensity=16.5+Math.sin(time*14)*.59;
+        cellar.intensity=lampOn?15.5+Math.sin(time*12)*1.5+Math.sin(time*31)*.9:2.8;
+        handlamp.visible=lampOn;
+        bulb.material.emissiveIntensity=lampOn?1.55:.12;
+      }
       const age=time-cabinetAt;
       cabinet.rotation.y=.16*T.MathUtils.smoothstep(age,0,.42)*(1-T.MathUtils.smoothstep(age,4.3,6.0))
         +(age>2.75&&age<4.2?.038*Math.sin(age*31):0);
       const flicker=time-hallAt;
-      hallLight.intensity=flicker<2.2&&Math.sin(flicker*18)<-.06?1.05:4.6;
-    },
-  };
-}
-
-function faceGeometry() {
-  const points=[],uv=[],indices=[];
-  const rings=64, columns=128;
-  for(let row=0;row<=rings;row++){
-    const v=row/rings;
-    const lat=(v-.5)*Math.PI;
-    for(let col=0;col<=columns;col++){
-      const u=col/columns, angle=(u-.5)*2*Math.PI;
-      const y=Math.sin(lat)*.35;
-      const front=Math.max(0,Math.cos(angle));
-      const x=Math.sin(angle)*Math.cos(lat)*(.24+.024*Math.sin(lat*2));
-      const nose=Math.exp(-((x/.057)**2+((y+.013)/.09)**2))*.105*front**12;
-      const cheek=Math.sin(angle*2+.3)*.015*Math.cos(lat)*front;
-      const z=Math.cos(angle)*Math.cos(lat)*.195+nose+cheek;
-      const worn=.004*Math.sin(angle*17+lat*6)*Math.sin(lat*13)*front;
-      points.push(x,y,z+worn);
-      uv.push(u,v);
-    }
-  }
-  function eye(a,b,c){
-    const x=(points[a*3]+points[b*3]+points[c*3])/3;
-    const y=(points[a*3+1]+points[b*3+1]+points[c*3+1])/3;
-    const z=(points[a*3+2]+points[b*3+2]+points[c*3+2])/3;
-    const dx=Math.abs(x)-.106;
-    return z>.11 && (dx/.069)**2+((y-.078+(x>.0?-.22:.15)*dx)/.031)**2<1;
-  }
-  for(let row=0;row<rings;row++) for(let col=0;col<columns;col++){
-    const a=row*(columns+1)+col,b=a+columns+1;
-    for(const [i,j,k] of [[a,a+1,b],[a+1,b+1,b]]) if(!eye(i,j,k)) indices.push(i,j,k);
-  }
-  const geometry=new T.BufferGeometry();
-  geometry.setAttribute('position',new T.Float32BufferAttribute(points,3));
-  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-export function buildVisitor(scene,{cloth=0x5e5849}={}){
-  const ceramic=textureMaterial('ceramic',0xb9b09c,2);
-  ceramic.side=T.DoubleSide;
-  ceramic.bumpMap=ceramic.map;
-  ceramic.bumpScale=.045;
-  const burlap=textureMaterial('linen',cloth,4);
-  const mask=faceGeometry();
-  const robe=new T.CylinderGeometry(.22,.49,1.53,37,9,true);
-  const p=robe.attributes.position;
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-    const a=Math.atan2(x,z), wave=.066*Math.sin(a*11+y*1.45)+.033*Math.sin(a*19+y*4);
-    p.setXYZ(i,x+Math.sin(a)*wave,y+.051*Math.sin(a*6)*(1-y),z+Math.cos(a)*wave);
-  }
-  robe.computeVertexNormals();
-  function create(){
-    const figure=new T.Group(), face=new T.Group();
-    face.position.set(0,1.57,.122);
-    face.rotation.z=-.14;
-    const head=new T.Mesh(mask,ceramic);
-    const shadows=new T.Mesh(new T.SphereGeometry(.174,20,13),new T.MeshBasicMaterial({color:0x090705}));
-    shadows.scale.set(1.13,1.36,.77);
-    shadows.position.z=-.024;
-    face.add(head,shadows);
-    const fissure=[
-      [.019,.35,.019],[.027,.284,.107],[.059,.218,.159],[.036,.161,.183],[.069,.109,.184],
-      [.043,.044,.244],[.064,.006,.231],[.046,-.063,.232],[.075,-.122,.183],[.098,-.232,.144],[.081,-.29,.104],
-    ].map(v=>new T.Vector3(...v));
-    const fracture=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(fissure),36,.0037,4,false),solid(0x312619));
-    face.add(fracture);
-    const split=[fissure[5],[.076,.019,.213],[.137,-.016,.171],[.157,-.015,.148]]
-      .map(p=>p.isVector3?p:new T.Vector3(...p));
-    face.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(split),16,.0023,4,false),solid(0x32281d)));
-    const socket=new T.Mesh(new T.SphereGeometry(1,16,12),solid(0x100a08));
-    socket.position.set(.017,-.173,.171);
-    socket.scale.set(.078,.041,.022);
-    face.add(socket);
-    const jaw=new T.Group();
-    jaw.position.set(.017,-.164,.179);
-    const chin=new T.Mesh(new T.SphereGeometry(1,15,9),ceramic);
-    chin.position.set(0,-.057,-.019);
-    chin.scale.set(.101,.054,.055);
-    jaw.add(chin);
-    const enamel=solid(0x8b7960);
-    for(let j=0;j<8;j++){
-      const x=(j-3.7)*.018;
-      const z=.023-Math.abs(x)*.35;
-      if(j!==4) box(jaw,enamel,x,-.022+j%3*.006,z,.013,.023+j%2*.014,.020).rotation.z=(j-3)*.097;
-      if(j!==1) box(face,enamel,x+.016,-.167+(j-3)*.004,.184+z,.012,.016+j%3*.008,.019).rotation.z=(3-j)*.08;
-    }
-    face.add(jaw);
-    const veil=new T.Mesh(new T.SphereGeometry(.29,28,14,0,Math.PI*2,0,Math.PI*.64),burlap);
-    veil.scale.set(1.03,1.28,.81);
-    veil.position.set(0,.074,-.079);
-    face.add(veil);
-    for(const sign of [-1,1]) for(let i=0;i<3;i++){
-      const fabric=box(face,burlap,sign*(.212+i*.027),-.331-i*.049,-.056+i*.023,.058+i*.06,.68+i*.13,.10);
-      fabric.rotation.z=sign*(.16+i*.053);
-      fabric.rotation.y=sign*.29;
-    }
-    const mantle=new T.Mesh(robe,burlap);
-    mantle.position.y=.69;
-    figure.add(mantle,face);
-    const arms=[];
-    for(const sign of [-1,1]){
-      const arm=new T.Group(), hand=new T.Group();
-      arm.position.set(sign*.27,1.27,0);
-      arm.rotation.z=sign*.14;
-      const sleeve=new T.Mesh(new T.CylinderGeometry(.115,.064,.58,9,3),burlap);
-      sleeve.position.y=-.283;
-      sleeve.rotation.z=-sign*.07;
-      arm.add(sleeve);
-      hand.position.set(sign*.019,-.58,.009);
-      box(hand,ceramic,0,-.018,0,.097,.13,.060);
-      for(let i=0;i<5;i++){
-        const finger=box(hand,ceramic,(i-2)*.022,-.115,-.009,.015,.169-Math.abs(i-2)*.019,.024);
-        finger.rotation.z=sign*(i-1.7)*.163;
-        finger.rotation.x=-.53+i*.09;
-      }
-      arm.add(hand);
-      figure.add(arm);
-      arms.push({arm,hand});
-    }
-    scene.add(figure);
-    return {figure,face,jaw,socket,arms};
-  }
-  const {figure,face,jaw,socket,arms}=create();
-  return {
-    figure,
-    hand:arms[1].hand,
-    pose(time,attack=0,offering=0){
-      const jerk=Math.sin(time*53)*attack;
-      face.rotation.set(-.082-attack*.21,Math.sin(time*2.3)*.15+jerk*.19,-.14+Math.sin(time*2.4)*.093+attack*.36);
-      face.position.y=1.60+Math.sin(time*3.1)*.027;
-      jaw.rotation.x=-attack*.55-offering*.14;
-      jaw.position.y=-.19-attack*.123;
-      socket.scale.y=.039+attack*.078;
-      for(const [i,{arm,hand}] of arms.entries()){
-        const sign=i===0?-1:1;
-        arm.rotation.set(-.10-attack*(1.32+i*.25)-i*offering*.88+jerk*.16,sign*.15,sign*(.16+attack*.28));
-        hand.rotation.x=attack*.57+Math.sin(time*5+i)*.10;
-      }
+      const hallFlash=flicker<2.2&&Math.sin(flicker*18)<-.06;
+      hallLight.intensity=power?(hallFlash?1.05:4.6):(hallFlash?2.4:0);
     },
   };
 }
@@ -395,13 +421,22 @@ export function buildVisitor(scene,{cloth=0x5e5849}={}){
 export function buildHaunting(scene,audio,onImpact,canAppear){
   const {figure,pose}=buildVisitor(scene);
   const rim=new T.PointLight(0xe1bb96,0,5.3,2);
-  const anchor=new T.Vector3(), approach=new T.Vector3(), lateral=new T.Vector3();
+  const foreground=new T.Scene();
+  foreground.add(new T.HemisphereLight(0x939c9b,0x3f2922,.47));
+  const anchor=new T.Vector3(), approach=new T.Vector3(), lateral=new T.Vector3(), modelOffset=new T.Vector3();
   scene.add(rim);
   figure.visible=false;
   let cue=null;
+  const closeVisitors=new Map();
 
   return {
     get active(){return Boolean(cue?.started);},
+    get overlay(){return cue?.turn&&cue.started?foreground:null;},
+    queueTurn(when,side,model='stitched',aftermath='wet'){
+      figure.visible=false;
+      for(const visitor of closeVisitors.values()) visitor.figure.visible=false;
+      cue={when,side,turn:true,model,aftermath,started:false,reacted:false};
+    },
     queue(when,side,inside=false,aftermath='wet'){
       if(!cue) cue={when,side,inside,aftermath,started:false,reacted:false};
     },
@@ -409,10 +444,49 @@ export function buildHaunting(scene,audio,onImpact,canAppear){
       if(!cue || time<cue.when) return 0;
       const age=time-cue.when;
       if(age>.91){
+        if(cue.turn){
+          const visitor=closeVisitors.get(cue.model);
+          if(visitor) visitor.figure.visible=false;
+          scene.add(rim);
+        }
         cue=null;
         rim.intensity=0;
         figure.visible=false;
         return 0;
+      }
+      if(cue.turn){
+        if(!closeVisitors.has(cue.model)){
+          const visitor=buildGhost(foreground,cue.model);
+          closeVisitors.set(cue.model,{...visitor,modelScale:visitor.figure.scale.clone()});
+        }
+        const {figure:turnFigure,pose:turnPose,modelScale,encounterAnchor}=closeVisitors.get(cue.model);
+        const lunge=T.MathUtils.smoothstep(age,.018,.20);
+        const retreat=T.MathUtils.smoothstep(age,.61,.91);
+        const dist=T.MathUtils.lerp(2.16,1.25,lunge)+retreat*.56;
+        approach.set(forward.x,0,forward.z).normalize();
+        const width=camera.getFilmWidth()/(camera.getFocalLength()*2);
+        lateral.set(-approach.z,0,approach.x).multiplyScalar(cue.side*width*dist*(.76-.58*lunge));
+        const scale=.97+lunge*.05;
+        turnFigure.position.copy(camera.position).addScaledVector(forward,dist).add(lateral);
+        turnFigure.rotation.set(-.11,Math.atan2(camera.position.x-turnFigure.position.x,camera.position.z-turnFigure.position.z),cue.side*(.30-.21*lunge));
+        turnFigure.scale.copy(modelScale).multiplyScalar(scale);
+        if(encounterAnchor){
+          modelOffset.fromArray(encounterAnchor).multiply(turnFigure.scale).applyQuaternion(turnFigure.quaternion);
+          turnFigure.position.sub(modelOffset);
+        }else turnFigure.position.y-=1.67*scale;
+        turnPose(time,.44+lunge*.56);
+        rim.position.copy(camera.position).addScaledVector(lateral,.30);
+        rim.intensity=(1-retreat)*(5.1+6.2*lunge);
+        if(!cue.started){
+          foreground.add(rim);
+          turnFigure.visible=true;
+          cue.started=true;
+          audio.event(cue.model==='pane'?'glassApparition':'apparition',{
+            x:turnFigure.position.x,y:camera.position.y,z:turnFigure.position.z,
+          });
+        }
+        if(age>.62 && !cue.reacted && cue.aftermath){cue.reacted=true;onImpact(player,forward,cue.aftermath);}
+        return Math.sin(age*32)*Math.max(0,1-age/.72)*1.2;
       }
       if(!cue.started){
         anchor.set(player.x,player.y,player.z);

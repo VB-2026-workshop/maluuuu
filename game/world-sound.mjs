@@ -1,8 +1,10 @@
 import { createGhostVoices } from './world-voices.mjs';
+import { createScore } from './world-score.mjs';
+import { createDialogue } from './world-dialogue.mjs';
 
 export function worldAudio(camp,recordings={}){
   let ac, level, surf, wind, fire, crackles, crackleSource, hum, dreamBed, eventNoise, ghost;
-  let coastBed;
+  let coastBed,score,dialogue;
   const clips={};
   let nextCrackle=0;
   let acousticsArea=-1;
@@ -100,28 +102,33 @@ export function worldAudio(camp,recordings={}){
   function recordedVoice(kind,destination){
     const scream=kind==='apparition';
     const config={
-      forestSobs:[0,3.8,1680,.46],
-      cellarCry:[3.7,3.6,2250,.62],
-      upstairsCry:[8.1,3.5,1920,.53],
-      recording:[12.8,3.75,2150,.76],
-      farewell:[17.6,4.0,1460,.43],
+      apparition:['scream',0,1.9,8900,.96,1],
+      glassApparition:['shriek',.38,2.6,6000,.88,.88],
+      forestSobs:['cry',0,3.8,1680,.46,.94],
+      cellarCry:['cry',3.7,3.6,2250,.62,.87],
+      upstairsCry:['wail',.1,3.1,2290,.63,.80],
+      forestBreath:['breath',5,3.35,2100,.53,.72],
+      ghostGasp:['gasp',.04,1.90,3200,.52,.87],
+      farewell:['cry',17.6,4.0,1460,.43,.90],
     };
-    const clip=clips[scream?'scream':'cry'];
-    if(!clip || (!scream && !config[kind])) return false;
-    const [offset,length,cutoff,volume]=scream?[0,1.9,8900,.96]:config[kind];
+    if(!config[kind]) return false;
+    const [clipName,offset,length,cutoff,volume,rate]=config[kind];
+    const clip=clips[clipName];
+    if(!clip) return false;
     const source=ac.createBufferSource(), filter=ac.createBiquadFilter(), gain=ac.createGain();
     const time=ac.currentTime+.009;
     const begin=Math.min(clip.start+offset,Math.max(0,clip.buffer.duration-length));
     const duration=Math.min(length,clip.buffer.duration-begin);
     if(duration<.16) return false;
     source.buffer=clip.buffer;
+    source.playbackRate.value=rate;
     filter.type='lowpass';
     filter.frequency.value=cutoff;
     gain.gain.setValueAtTime(.001,time);
     gain.gain.linearRampToValueAtTime(Math.min(volume*1.75,volume/Math.max(.24,clip.peak)),time+.022);
-    gain.gain.setTargetAtTime(.001,time+duration-.14,.045);
+    gain.gain.setTargetAtTime(.001,time+duration/rate-.14,.045);
     source.connect(filter).connect(gain).connect(destination);
-    if(scream || kind==='cellarCry'){
+    if(scream || kind==='glassApparition' || kind==='cellarCry'){
       const reflection=ac.createDelay(.3), tail=ac.createGain();
       reflection.delayTime.value=scream?.12:.21;
       tail.gain.value=scream?.22:.26;
@@ -150,6 +157,8 @@ export function worldAudio(camp,recordings={}){
       level.connect(limiter).connect(ac.destination);
       coastBed=ac.createGain();
       coastBed.connect(level);
+      score=createScore(ac,level);
+      dialogue=createDialogue(ac,level,(seconds,depth)=>score.duck(seconds,depth));
       surf=bed('surf',610,.65,panner({x:15,y:.5,z:74},coastBed));
       wind=bed('wind',370,.17,coastBed);
       crackleSource=panner({x:camp.x,y:.55,z:camp.z});
@@ -172,27 +181,39 @@ export function worldAudio(camp,recordings={}){
   }
 
   return {
+    finish(){
+      if(!enabled) return;
+      enabled=false;
+      dialogue.stop();
+      level.gain.setTargetAtTime(0,ac.currentTime,.021);
+    },
     async toggle(){
       if(!enabled) await resume();
       else {
         enabled=false;
+        dialogue.stop();
         level.gain.setTargetAtTime(0,ac.currentTime,.09);
       }
       return enabled;
     },
-    listen(position,direction,area){
+    speak(text){return enabled?dialogue.play(text):0;},
+    listen(position,direction,area,mood){
       if(!enabled) return;
+      score.update(mood??(area===8?'class':area===-2?'dream':area===4?'cellar':area>=3?'house':area>=1?'woods':'camp'));
       put(ac.listener,position);
       ac.listener.forwardX.value=direction.x;
       ac.listener.forwardY.value=direction.y;
       ac.listener.forwardZ.value=direction.z;
       if(area!==acousticsArea){
         acousticsArea=area;
+        const quiet=area===8||area===9;
         const inside=area>=3;
         const dream=area===-2;
         surf.filter.frequency.setTargetAtTime(dream?90:inside?115:640,ac.currentTime,.8);
         wind.filter.frequency.setTargetAtTime(dream?190:inside?130:400,ac.currentTime,.7);
-        fire.gain.gain.setTargetAtTime(area===0?.16:.051,ac.currentTime,.7);
+        surf.gain.gain.setTargetAtTime(quiet?0:.65,ac.currentTime,.30);
+        wind.gain.gain.setTargetAtTime(quiet?.022:.17,ac.currentTime,.30);
+        fire.gain.gain.setTargetAtTime(quiet?0:area===0?.16:.051,ac.currentTime,.7);
         hum.gain.setTargetAtTime(area===4?.034:.001,ac.currentTime,.65);
         if(dreamBed || dream){
           dreamBed??=bed('dream',510,0,level);
@@ -217,9 +238,29 @@ export function worldAudio(camp,recordings={}){
       volume.connect(level);
       const dest=panner(position,volume);
       const sample=eventNoise;
-      const voiced=recordedVoice(kind,dest)||ghost(kind,dest);
-      if(kind==='apparition'){
+      const typedGhost=kind==='glassApparition'?'apparition':kind;
+      const voiced=recordedVoice(kind,dest)||(kind!=='recording'&&ghost(typedGhost,dest));
+      let cleanup=voiced?4700:2400;
+      if(kind==='radioBroadcast'){
+        const clip=clips.broadcast;
+        if(clip){
+          const player=ac.createBufferSource();
+          player.buffer=clip.buffer;
+          player.connect(dest);
+          player.start();
+          cleanup=(clip.buffer.duration+.15)*1000;
+        }else{
+          for(const at of [.1,9.0,16.0,24.08]) burst(dest,sample,1770,.21,.58,at,1.7);
+          for(const at of [24.93,25.37,26.05]){
+            burst(dest,sample,422,.28,.19,at,1.5);
+            tone(135,57,.18,.21,dest,'sine',at);
+          }
+          cleanup=27400;
+        }
+        score.duck(27.3,.34);
+      }else if(typedGhost==='apparition'){
         duckCoast();
+        score.duck(1.05,.23);
         burst(dest,sample,1310,.17,.19,0,2.4);
         tone(73,37,.28,.34,level);
         tone(62,34,.24,.27,level,'sine',.48);
@@ -236,6 +277,14 @@ export function worldAudio(camp,recordings={}){
       }else if(kind==='drink'){
         tone(804,633,.14,.10,dest,'triangle');
         burst(dest,sample,435,.25,.40,.09,1.8);
+      }else if(kind==='lineNotice'){
+        tone(782,782,.12,.105,volume,'sine');
+        tone(1174,1174,.22,.11,volume,'sine',.105);
+        burst(volume,sample,206,.066,.22,.02,2.5);
+      }else if(kind==='classroomPaper'){
+        burst(dest,sample,1730,.20,.38,0,1.1);
+        burst(dest,sample,810,.11,.21,.31,1.5);
+        tone(121,120,1.2,.035,volume,'sine',.06);
       }else if(kind==='radio' || kind==='phone'){
         const phone=kind==='phone';
         burst(dest,sample,phone?1240:1870,.23,phone?.18:1.05,.04,phone?2.2:1.38);
@@ -243,6 +292,12 @@ export function worldAudio(camp,recordings={}){
       }else if(kind==='firewood'){
         burst(dest,sample,1110,.31,.24,0,1.5);
         burst(dest,sample,1900,.19,.27,.28,1.25);
+      }else if(kind==='chair'){
+        burst(dest,sample,880,.19,.30,0,1.4);
+        tone(155,88,.26,.09,dest,'triangle',.08);
+      }else if(kind==='tentZip'){
+        burst(dest,sample,1980,.23,.27,0,2.5);
+        burst(dest,sample,3480,.11,.22,.14,2.1);
       }else if(kind==='knocks'){
         for(const offset of [0,.36,.88]){
           burst(dest,sample,407,.28,.17,offset,1.25);
@@ -251,6 +306,15 @@ export function worldAudio(camp,recordings={}){
       }else if(kind==='tapeClick'){
         burst(dest,sample,1290,.24,.075,0,2.1);
         burst(dest,sample,395,.18,.13,.055,1.7);
+      }else if(kind==='powerCut'){
+        burst(dest,sample,1850,.28,.13,0,2.2);
+        tone(119,39,.48,.22,dest,'triangle');
+        score.duck(1.15,.31);
+      }else if(kind==='basementFootsteps'){
+        for(const offset of [0,.33,.69]){
+          burst(dest,sample,590,.26,.15,offset,1.7);
+          tone(91,43,.20,.18,dest,'sine',offset);
+        }
       }else if(kind==='aidPress'){
         tone(73,42,.16,.24,dest);
         burst(dest,sample,268,.21,.14,0,1.5);
@@ -266,6 +330,31 @@ export function worldAudio(camp,recordings={}){
       }else if(kind==='shoreGlass'){
         tone(618,547,.17,.085,dest,'sine');
         burst(dest,sample,1840,.13,.18,.035,1.47);
+      }else if(kind==='shellPickup'){
+        burst(dest,sample,1160,.13,.14,0,2.2);
+        tone(414,305,.14,.052,dest,'sine');
+      }else if(kind==='rainbowCat'){
+        tone(433,587,.35,.18,dest,'triangle');
+        tone(587,256,.49,.17,dest,'triangle',.27);
+      }else if(kind==='moonChime'){
+        tone(587,584,1.08,.088,dest,'sine');
+        tone(887,876,.96,.063,dest,'triangle',.16);
+        tone(1318,1312,.74,.035,dest,'sine',.34);
+      }else if(kind==='moonDrop'){
+        tone(412,131,1.7,.17,level,'triangle');
+        burst(dest,sample,526,.33,1.44,.12,1.30);
+      }else if(kind==='moonHit'){
+        score.duck(.71,.14);
+        tone(96,31,.55,.44,level);
+        tone(524,168,.32,.23,dest,'triangle',.013);
+        burst(dest,sample,427,.57,.40,.012,1.31);
+        burst(dest,sample,2210,.24,.19,.024,1.21);
+      }else if(kind==='carStart'){
+        tone(47,102,2.0,.18,dest);
+        burst(dest,sample,380,.19,1.72,0,1.09);
+      }else if(kind==='mirrorBreath'){
+        burst(dest,sample,645,.24,.84,0,1.55);
+        tone(126,51,.72,.08,dest,'sine');
       }else if(kind==='wet' || kind==='soil'){
         burst(dest,sample,950,.18,.36,0,1.45);
         burst(dest,sample,kind==='soil'?370:1450,.26,kind==='soil'?.27:.72,.23,2.4);
@@ -287,6 +376,19 @@ export function worldAudio(camp,recordings={}){
         tone(238,87,.73,.12,dest,'triangle');
         tone(124,32,.49,.19,dest,'sine',.24);
         burst(dest,sample,410,.26,.39,.28);
+      }else if(kind==='rescueSiren'){
+        for(const start of [0,.86]){
+          tone(520,875,.42,.16,dest,'triangle',start);
+          tone(875,520,.42,.145,dest,'triangle',start+.43);
+        }
+        tone(72,53,1.8,.10,dest);
+      }else if(kind==='rescueGravel'){
+        burst(dest,sample,780,.27,.65,0,1.4);
+        tone(108,55,1.04,.12,dest,'triangle');
+      }else if(kind==='rescueRadio'){
+        burst(dest,sample,1740,.22,.20,0,2.1);
+        tone(873,742,.12,.08,dest,'triangle',.18);
+        burst(dest,sample,1170,.12,.44,.38,1.6);
       }else if(kind==='cellar'){
         tone(68,27,1.31,.58,dest);
         tone(233,101,.92,.12,dest,'triangle',.05);
@@ -297,7 +399,7 @@ export function worldAudio(camp,recordings={}){
         tone(52,35,.61,.20,dest);
         burst(dest,sample,600,.32,.32);
       }
-      setTimeout(()=>{dest.disconnect();volume.disconnect();},voiced?4700:2400);
+      setTimeout(()=>{dest.disconnect();volume.disconnect();},cleanup);
       return ()=>{
         volume.gain.cancelScheduledValues(ac.currentTime);
         volume.gain.setTargetAtTime(0,ac.currentTime,.14);

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { box } from './world-coast.mjs';
-import { buildVisitor } from './world-house.mjs';
+import { buildVisitor } from './world-visitor.mjs';
 import { glowMaterial, solid, textureMaterial } from './world-materials.mjs';
 
 export function buildDream(){
@@ -61,7 +61,7 @@ export function buildDream(){
   smoke.frustumCulled=false;
   scene.add(smoke);
 
-  return { scene,camera, update(age,acceptedAt,reducedMotion) {
+  return { scene,camera,offer:prop, update(age,acceptedAt,reducedMotion) {
     const moment=age-acceptedAt;
     const pulling=Number.isFinite(acceptedAt)?T.MathUtils.smoothstep(moment,0,.9):0;
     clock.value=reducedMotion?age*.38:age;

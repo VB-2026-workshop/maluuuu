@@ -31,10 +31,16 @@ export function createWorldRenderer(){
         output.dispose();
       }
     },
-    draw(scene,camera,exposure,dt){
+    draw(scene,camera,exposure,dt,overlay){
       renderer.toneMappingExposure=T.MathUtils.damp(renderer.toneMappingExposure,exposure,2.2,dt);
       renderer.setRenderTarget(target);
       renderer.render(scene,camera);
+      if(overlay){
+        const wasAutoClearing=renderer.autoClear;
+        renderer.autoClear=false;
+        renderer.clearDepth();
+        try{renderer.render(overlay,camera);}finally{renderer.autoClear=wasAutoClearing;}
+      }
       if(target) output.render(renderer,null,target);
     },
   };

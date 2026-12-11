@@ -12,7 +12,7 @@
     <header class="bar">
       <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>孤島派對<small>第五盞燈</small></span></div>
       <div class="settings">
-        <button id="map-button" hidden type="button">基地圖 <kbd>M</kbd></button>
+        <button id="map-button" hidden type="button" aria-expanded="false" aria-controls="world-map" aria-keyshortcuts="1">地圖 <kbd>1</kbd></button>
         <button id="quality" type="button" aria-pressed="false">畫質：電影</button>
         <button id="sound" type="button" aria-pressed="false">聲音關閉</button>
         <button id="immersive" hidden type="button" aria-pressed="false">沉浸全螢幕 <kbd>I</kbd></button>
@@ -24,9 +24,48 @@
       <p>營火還亮著。林子裡，有人在走。</p>
       <button class="primary" id="start" type="button" disabled>載入 3D 場景</button>
       <a href="./show.html">故事秀</a>
+      <a href="?ghosts=1">鬼魂模型</a>
+    </section>
+    <section id="ghost-gallery" class="ghost-gallery" hidden aria-labelledby="ghost-title">
+      <header><div><p>第五盞燈</p><h1 id="ghost-title">鬼魂模型</h1></div><a href="./index.html">回到遊戲</a></header>
+      <div class="ghost-collection">
+        <nav id="ghost-models" aria-label="選擇鬼魂模型"></nav>
+        <div class="ghost-display">
+          <div id="ghost-stage" tabindex="0" role="group" aria-label="拖曳或用方向鍵旋轉模型"></div>
+          <div class="ghost-details">
+            <div>
+              <h2 id="ghost-name"></h2><p>拖曳或用方向鍵旋轉</p>
+              <div class="ghost-framing" role="group" aria-label="模型視角">
+                <button id="ghost-full" type="button" aria-pressed="true">全身</button>
+                <button id="ghost-closeup" type="button" aria-pressed="false">臉部</button>
+              </div>
+            </div>
+            <div class="ghost-downloads">
+              <button id="ghost-download" class="primary" type="button">下載目前 GLB</button>
+              <button id="ghost-download-all" type="button">下載全部 GLB</button>
+              <p id="ghost-status" role="status"></p>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
     <section id="playing" class="playing" hidden aria-label="探索資訊">
       <div class="place"><span id="area">海邊營地</span><p id="hint"></p></div>
+      <aside id="world-map" class="world-map" aria-labelledby="world-map-title" hidden>
+        <div class="world-map-head">
+          <h2 id="world-map-title">隨身地圖</h2>
+          <button id="fold-map" type="button">收起</button>
+        </div>
+        <div class="world-map-sheet">
+          <canvas id="world-map-view" width="330" height="296" role="img" aria-label="海岸路線或所在樓層平面圖"></canvas>
+          <span id="world-map-player" class="world-map-player" aria-hidden="true"></span>
+        </div>
+        <div class="world-map-foot">
+          <span id="world-map-area"></span>
+          <button id="survey-map" type="button">基地圖 <kbd>M</kbd></button>
+        </div>
+      </aside>
+      <span id="torch-guide" class="torch-guide" hidden></span>
       <div class="subtitles">
         <p id="notice" class="notice" role="status" hidden></p>
         <section id="dream" class="dream" aria-labelledby="dream-title" hidden>
@@ -35,8 +74,11 @@
         </section>
       </div>
       <div class="actions">
-        <button id="torch" type="button" aria-pressed="false"><kbd>F</kbd> 手電筒</button>
-        <button id="action" class="primary" type="button" hidden><kbd>E</kbd> <span id="verb"></span></button>
+        <button id="torch" type="button" aria-pressed="false"><kbd>F</kbd> <span id="torch-verb">手電筒未取得</span></button>
+        <button id="stand" type="button" hidden><kbd>空白鍵</kbd> 站起來</button>
+      </div>
+      <div id="interaction-prompt" class="interaction-prompt" hidden>
+        <button id="action" class="primary" type="button" aria-keyshortcuts="E"><kbd>E</kbd> <span id="verb"></span></button>
       </div>
       <div id="touch" class="touch" hidden aria-label="方向控制">
         <button data-key="KeyW" type="button" aria-label="向前">▲</button>
@@ -50,10 +92,48 @@
         <span class="keyboard"><b>WASD / 方向鍵</b> 移動 <b>拖曳</b> 轉頭</span>
       </footer>
     </section>
+    <div id="wake-veil" hidden aria-hidden="true"></div>
+    <div id="ending" class="ending" hidden>
+      <button id="restart" type="button" aria-label="故事完，回到標題"></button>
+    </div>
     <dialog class="map-panel" id="map-panel" aria-labelledby="map-title">
       <div><h2 id="map-title">基地路線</h2><button id="close-map" type="button">關閉</button></div>
       <canvas id="map-view" width="890" height="499" aria-label="基地等高線圖，兩條林徑從海邊營地分岔後通往度假屋"></canvas>
       <p>等高線來自基地圖。營地、林徑與屋址為原型中的位置。</p>
+    </dialog>
+    <dialog id="phone-view" class="phone-view" aria-labelledby="phone-view-title" data-screen="locked">
+      <div class="phone-head"><h2 id="phone-view-title">山仔的手機</h2><button id="phone-close" type="button">放回椅上</button></div>
+      <div class="phone-handset">
+        <canvas id="phone-photo" role="img" width="320" height="400" aria-label="傍晚的營地合照，第三個人的臉只剩一團黑影"></canvas>
+        <div class="phone-lock">
+          <div class="phone-clock"><span>壯圍海岸</span><time datetime="23:41">23:41</time></div>
+          <div class="phone-notice" role="status"><strong id="phone-status">露營群組</strong><span id="phone-status-line">夏禾　剛剛那張合照，傳我一下。</span></div>
+        </div>
+        <div class="phone-incoming" role="status"><span>來電中</span><strong>夏禾</strong></div>
+        <div class="phone-photo-caption"><time datetime="18:42">18:42</time><span>壯圍營地</span></div>
+      </div>
+      <div class="phone-buttons">
+        <button id="phone-photo-toggle" type="button">查看合照</button>
+        <button id="phone-dial" class="primary" type="button">請夏禾打給山仔</button>
+      </div>
+    </dialog>
+    <dialog id="statue-view" class="statue-view" aria-labelledby="statue-title" aria-describedby="statue-line">
+      <h2 id="statue-title">靠近看細部</h2>
+      <p id="statue-line" aria-live="polite">我：「誰會仔細看這個啦？」</p>
+      <div class="statue-choices">
+        <button type="button" value="glance">看</button>
+        <button type="button" value="detail">仔細看</button>
+      </div>
+      <div class="statue-phone" hidden>
+        <div class="statue-handset">
+          <div class="statue-clock"><span>壯圍海岸</span><time datetime="23:54">23:54</time></div>
+          <div class="statue-message" role="status">
+            <span class="statue-app">LINE</span><time>現在</time>
+            <strong>建築設計課群組</strong><p>老師　明天提早到 10 點上課。</p>
+          </div>
+        </div>
+        <button id="statue-dismiss" class="primary" type="button">收起手機</button>
+      </div>
     </dialog>
     <p id="error" class="error" hidden role="alert">3D 場景無法啟動。請開啟瀏覽器的硬體加速，或進入<a href="./show.html">故事秀</a>。</p>
   </main>
