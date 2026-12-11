@@ -13,7 +13,12 @@
       <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>孤島派對<small>第五盞燈</small></span></div>
       <div class="settings">
         <button id="map-button" hidden type="button" aria-expanded="false" aria-controls="world-map" aria-keyshortcuts="1">地圖 <kbd>1</kbd></button>
-        <button id="quality" type="button" aria-pressed="false">畫質：電影</button>
+        <select id="quality" aria-label="畫質">
+          <option value="auto">畫質：自動</option>
+          <option value="hdr">畫質：HDR</option>
+          <option value="film">畫質：電影</option>
+          <option value="grain">畫質：粗粒</option>
+        </select>
         <button id="sound" type="button" aria-pressed="false">聲音關閉</button>
         <button id="immersive" hidden type="button" aria-pressed="false">沉浸全螢幕 <kbd>I</kbd></button>
       </div>

@@ -33,6 +33,7 @@ const pointerKeys=new Map();
 const touch=matchMedia('(pointer: coarse)');
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const areaNames=['海邊營地','海岸防風林','度假屋外','入口','半地下廚房','右廊','客廳','上層','B1 地下室'];
+const qualityNames={hdr:'HDR',film:'電影',grain:'粗粒'};
 const clamp=T.MathUtils.clamp;
 
 function beginWorld(){
@@ -76,7 +77,6 @@ function beginWorld(){
   let drag=null;
   let start=false;
   let seated=false;
-  let coarse=false;
   let hasTorch=false;
   let torch=false;
   let soundChosen=false;
@@ -341,11 +341,19 @@ function beginWorld(){
   ];
   const clickablePoints=interactors.filter(point=>point.clickBox||point===basementKeyPoint);
 
+  const autoQualityOption=ui.quality.querySelector('[value="auto"]');
+  const hdrQualityOption=ui.quality.querySelector('[value="hdr"]');
+  function updateQualityControl(){
+    hdrQualityOption.disabled=!pipeline.hdrAvailable;
+    if(hdrQualityOption.disabled && ui.quality.value==='hdr') ui.quality.value='film';
+    autoQualityOption.textContent=`畫質：自動（${qualityNames[pipeline.quality]}）`;
+    ui.world.classList.toggle('grain',pipeline.quality==='grain');
+  }
+
   function resize(){
     const w=Math.max(1,ui.world.clientWidth),h=Math.max(1,ui.world.clientHeight);
-    const factor=Math.min(coarse?.55:1,(coarse?650:1270)/w,(coarse?480:960)/h);
-    pipeline.resize(Math.max(1,Math.floor(w*factor)),Math.max(1,Math.floor(h*factor)));
-    ui.quality.textContent=coarse?'畫質：粗粒':pipeline.hdr?'畫質：HDR':'畫質：電影';
+    pipeline.resize(w,h);
+    updateQualityControl();
     camera.aspect=w/h;
     camera.setFocalLength(32);
     if(nightmare){
@@ -732,9 +740,12 @@ function beginWorld(){
   }
 
   function frame(now){
-    const dt=last?Math.min(.066,(now-last)/1000):0;
+    const elapsed=last?Math.max(0,now-last):0;
+    const dt=Math.min(.066,elapsed/1000);
     last=now;
-    if(!dialogPaused()) seconds+=dt;
+    const dialogOpen=dialogPaused();
+    if(!dialogOpen) seconds+=dt;
+    if(pipeline.adapt(start&&!dialogOpen&&document.visibilityState==='visible'?elapsed:0)) updateQualityControl();
     phone.update(dt);
     if(seconds>=dreamAt){dreamFrame(dt);return;}
     const statueView=statue.update(dt,player,camera,yaw,pitch);
@@ -872,11 +883,9 @@ function beginWorld(){
   ui.sound.onclick=soundToggle;
   ui.torch.onclick=torchToggle;
   ui.immersive.onclick=ui['exit-immersive'].onclick=toggleImmersive;
-  ui.quality.onclick=()=>{
-    coarse=!coarse;
-    ui.quality.setAttribute('aria-pressed',String(coarse));
-    ui.world.classList.toggle('grain',coarse);
-    resize();
+  ui.quality.onchange=()=>{
+    pipeline.select(ui.quality.value);
+    updateQualityControl();
   };
   ui['map-button'].onclick=toggleWorldMap;
   ui['fold-map'].onclick=()=>setWorldMap(false);
@@ -899,6 +908,7 @@ function beginWorld(){
   window.addEventListener('keydown',event=>{
     if(!start || paused() || event.altKey || event.ctrlKey || event.metaKey) return;
     const c=event.code;
+    if(event.target===ui.quality && (c.startsWith('Arrow') || c==='Space')) return;
     if(c==='Escape' && !ui['world-map'].hidden){setWorldMap(false);return;}
     if(c==='Escape' && immersive && !document.fullscreenElement) setImmersive(false);
     if(rescue) return;
@@ -920,6 +930,7 @@ function beginWorld(){
   });
   window.addEventListener('keyup',event=>keys.delete(event.code));
   window.addEventListener('blur',()=>{keys.clear();pointerKeys.clear();});
+  document.addEventListener('visibilitychange',()=>{last=0;pipeline.adapt(0);});
   render.domElement.addEventListener('pointerdown',event=>{
     if(!start || rescue || dreaming || drag || paused()) return;
     drag={id:event.pointerId,x:event.clientX,y:event.clientY,moved:false};
