@@ -181,6 +181,8 @@ export function worldAudio(camp,recordings={}){
   }
 
   return {
+    blocked:()=>!enabled && ac?.state==='suspended',
+    unblock(){if(!enabled && ac?.state==='suspended') void ac.resume();},
     finish(){
       if(!enabled) return;
       enabled=false;

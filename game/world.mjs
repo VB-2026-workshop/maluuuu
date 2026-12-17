@@ -9,6 +9,7 @@ import { buildLandscape } from './world-coast.mjs';
 import { buildDream } from './world-dream.mjs';
 import { showGhostGallery } from './world-gallery.mjs';
 import { buildHaunting,buildHouse } from './world-house.mjs';
+import { createGamepad } from './world-gamepad.mjs';
 import { moonHitAt } from './world-moon.mjs';
 import { areaAt,beachCamp,bounds,camp,door,floorAt,floorName,groundFloor,groundHeight,kitchenStair,nextSurface,playerChair,shoreLine,spawn,terraceDoor } from './world-layout.mjs';
 import { createWorldMap } from './world-map.mjs';
@@ -26,7 +27,7 @@ import { siteMap } from './show-map.mjs';
 const ui=Object.fromEntries([
   'world','intro','start','playing','area','hint','sound','quality','map-button','map-panel','map-view','close-map','phone-view',
   'world-map','world-map-view','world-map-player','world-map-area','fold-map','survey-map',
-  'notice','touch','torch','torch-verb','interaction-prompt','action','verb','stand','error','dream','dream-line','immersive','exit-immersive','ending','restart','wake-veil','statue-view','torch-guide',
+  'notice','touch','torch','torch-verb','interaction-prompt','action','verb','stand','error','dream','dream-line','immersive','exit-immersive','ending','restart','wake-veil','statue-view','torch-guide','pad-status',
 ].map(id=>[id,document.getElementById(id)]));
 const keys=new Set();
 const pointerKeys=new Map();
@@ -103,11 +104,16 @@ function beginWorld(){
   let upstairsScare=false;
   let kitchenHintUntil=0;
   let immersive=false;
+  const gamepad=createGamepad();
+  let pad={...gamepad.poll(),connected:false};
+  let padMode=false;
+  const keyName=(key,button)=>padMode?button:key;
   const cues=createSceneCues(audio,notify);
   const statue=statueEncounter(ui['statue-view'],house.statue,audio,()=>haunting.queueTurn(seconds,0,'pane',null));
   const story=buildStory(scene,party,audio,notify,cues,inspectPhone,house.loungeClue,statue.completed,{
     checkedBook:armKitchenScare,bookHitBox:house.bookHitBox,cleared:()=>kitchenCleared,
     keyFound:()=>keyFound,roomOpen:house.roomUnlocked,powerOn:house.powerIsOn,
+    interactKey:()=>keyName('E','A'),
   },sitDown);
   const phone=createPhoneInspector(ui['phone-view'],render,party,audio,()=>story.markCalled());
   const outdoorClues=buildOutdoorClues(scene,landscape,audio,notify,cues);
@@ -121,6 +127,7 @@ function beginWorld(){
   function clearMovement(){
     keys.clear();
     pointerKeys.clear();
+    gamepad.release();
     drag=null;
   }
 
@@ -166,7 +173,7 @@ function beginWorld(){
       return;
     }
     if(seconds-basementPowerAt<2.9) return;
-    if(!torch){notify('按 F 打開手電筒，再下樓。',3.7);return;}
+    if(!torch){notify(`按 ${keyName('F','X')} 打開手電筒，再下樓。`,3.7);return;}
     basement??=buildBasement(house.statue.figure);
     basementKeyPoint.clickBox=basement.clickBox;
     shiftToRoom(basementLanding,basementSurface,0,basement.scene);
@@ -197,7 +204,7 @@ function beginWorld(){
     ui['torch-verb'].textContent='手電筒';
     torchToggle();
     audio.event('shellPickup',{x:item.x,y:item.height,z:item.z});
-    notify('手電筒亮了。按 F 可以開關。',5.6);
+    notify(`手電筒亮了。按 ${keyName('F','X')} 可以開關。`,5.6);
   }
 
   const interactors=[
@@ -461,6 +468,72 @@ function beginWorld(){
     }
   }
 
+  function setPadMode(active){
+    if(padMode===active) return;
+    padMode=active;
+    ui.world.classList.toggle('using-pad',active);
+    for(const key of ui.world.querySelectorAll('kbd[data-pad]')){
+      key.dataset.key??=key.textContent;
+      key.textContent=active?key.dataset.pad:key.dataset.key;
+    }
+  }
+
+  function padDialog(dialog){
+    const choices=[...dialog.querySelectorAll('button:not(:disabled)')].filter(button=>button.getClientRects().length);
+    const current=choices.indexOf(document.activeElement);
+    if(pad.step && choices.length){
+      const next=current<0?0:(current+pad.step+choices.length)%choices.length;
+      choices[next].focus();
+    }else if(pad.pressed.has('a')){
+      if(current<0) choices[0]?.focus();
+      else choices[current].click();
+    }else if(pad.pressed.has('b') || (dialog===ui['map-panel'] && pad.pressed.has('view'))){
+      if(dialog.dispatchEvent(new Event('cancel',{cancelable:true}))) dialog.close();
+    }
+  }
+
+  function readPad(dt){
+    const wasConnected=pad.connected;
+    pad=gamepad.poll();
+    if(pad.engaged) setPadMode(true);
+    if(pad.connected!==wasConnected){
+      ui['pad-status'].hidden=!pad.connected;
+      if(!pad.connected) setPadMode(false);
+      if(start && !rescue && !dreaming && seconds>noticeUntil){
+        notify(pad.connected?'搖桿已連線。左搖桿移動，右搖桿轉頭，按 A 互動。':'搖桿已斷線。可以改用鍵盤和滑鼠。',5);
+      }
+    }
+    if(!pad.engaged && !pad.step) return;
+    if(!start){
+      if(pad.pressed.has('a')) ui.start.click();
+      return;
+    }
+    const dialog=[ui['map-panel'],ui['phone-view'],ui['statue-view']].find(panel=>panel.open);
+    if(dialog){padDialog(dialog);return;}
+    if(rescue || paused()) return;
+    if(pad.pressed.has('menu')) void toggleImmersive();
+    if(pad.pressed.has('a')) ui.action.click();
+    if(dreaming) return;
+    if(pad.look.x || pad.look.y){
+      yaw+=pad.look.x*Math.abs(pad.look.x)*2.7*dt;
+      omen.observeTurn(yaw);
+      pitch=clamp(pitch-pad.look.y*Math.abs(pad.look.y)*1.8*dt,-1.04,1.08);
+    }
+    if(pad.pressed.has('b')){
+      if(!ui['world-map'].hidden) setWorldMap(false);
+      else if(seated) standUp();
+    }
+    if(pad.pressed.has('x')) torchToggle();
+    if(pad.pressed.has('y')) toggleWorldMap();
+    if(pad.pressed.has('view')) surveyMap();
+  }
+
+  function waitForRestart(){
+    pad=gamepad.poll();
+    if(pad.pressed.has('a')) ui.restart.click();
+    else requestAnimationFrame(waitForRestart);
+  }
+
   function tryStep(x,z){
     if(player.surface===basementSurface){
       if(basementSurface.contains(x,z)&&!basement.blocks(x,z,player)) Object.assign(player,{x,z,y:basementSurface.height(x,z)});
@@ -491,14 +564,15 @@ function beginWorld(){
     if(!start || rescue || omen.busy() || panic.inspecting(seconds) || Number.isFinite(dreamAt) || paused()) return 0;
     const held=[...pointerKeys.values()];
     const pressing=(...codes)=>codes.some(code=>keys.has(code)||held.includes(code));
-    const fore=Number(pressing('KeyW','ArrowUp'))-Number(pressing('KeyS','ArrowDown'));
-    const side=Number(pressing('KeyD','ArrowRight'))-Number(pressing('KeyA','ArrowLeft'));
-    if(!fore&&!side) return 0;
+    const fore=Number(pressing('KeyW','ArrowUp'))-Number(pressing('KeyS','ArrowDown'))-pad.move.y;
+    const side=Number(pressing('KeyD','ArrowRight'))-Number(pressing('KeyA','ArrowLeft'))+pad.move.x;
+    const push=Math.hypot(fore,side);
+    if(push<.001) return 0;
     if(seated) standUp();
-    const running=pressing('ShiftLeft','ShiftRight');
+    const running=pressing('ShiftLeft','ShiftRight')||pad.run;
     const indoor=area>=3 || player.surface.span;
     const speed=indoor?(running?3.15:2.16):(running?4.3:2.92);
-    const amount=speed*dt*(haunting.active?.47:1)/Math.hypot(fore,side);
+    const amount=speed*dt*(haunting.active?.47:1)*Math.min(1,push)/push;
     const dx=(Math.sin(yaw)*fore+Math.cos(yaw)*side)*amount;
     const dz=(-Math.cos(yaw)*fore+Math.sin(yaw)*side)*amount;
     const beforeX=player.x,beforeZ=player.z;
@@ -521,6 +595,7 @@ function beginWorld(){
     steps=0;
     keys.clear();
     pointerKeys.clear();
+    gamepad.release();
     ui.stand.hidden=false;
     audio.event('chair',{x,y:y+.41,z});
   }
@@ -743,6 +818,7 @@ function beginWorld(){
     const elapsed=last?Math.max(0,now-last):0;
     const dt=Math.min(.066,elapsed/1000);
     last=now;
+    readPad(dt);
     const dialogOpen=dialogPaused();
     if(!dialogOpen) seconds+=dt;
     if(pipeline.adapt(start&&!dialogOpen&&document.visibilityState==='visible'?elapsed:0)) updateQualityControl();
@@ -794,6 +870,7 @@ function beginWorld(){
       ui.restart.focus();
       audio.finish();
       render.setAnimationLoop(null);
+      waitForRestart();
       return;
     }
     let sequenceView;
@@ -878,7 +955,10 @@ function beginWorld(){
     ui.immersive.hidden=false;
     ui.touch.hidden=!touch.matches;
     if(!soundChosen) void soundToggle();
-    notify('靠近物件或旅伴，看向對方，再按 E 互動。先跟指示去帳篷拿手電筒。',6.3);
+    notify(`靠近物件或旅伴，看向對方，再按 ${keyName('E','A')} 互動。先跟指示去帳篷拿手電筒。`,6.3);
+    if(padMode) setTimeout(()=>{
+      if(audio.blocked() && !rescue && !dreaming && seconds>dialogueUntil) notify('瀏覽器還沒開放聲音。用滑鼠點一下畫面就會打開。',6);
+    },6500);
   };
   ui.sound.onclick=soundToggle;
   ui.torch.onclick=torchToggle;
@@ -905,6 +985,11 @@ function beginWorld(){
     usePoint(selected);
   };
 
+  // A controller press may not count as the gesture browsers need before playing sound.
+  for(const type of ['pointerup','keydown']) window.addEventListener(type,event=>{
+    if(event.target!==ui.sound) audio.unblock();
+  });
+  for(const type of ['pointerdown','keydown']) window.addEventListener(type,()=>setPadMode(false),true);
   window.addEventListener('keydown',event=>{
     if(!start || paused() || event.altKey || event.ctrlKey || event.metaKey) return;
     const c=event.code;

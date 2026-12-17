@@ -29,6 +29,7 @@ button:disabled { opacity:.58; cursor:wait; }
 .intro h1 span { color:#dfb07b; }
 .intro > p:last-of-type { margin:0 0 24px; max-width:26em; line-height:1.6; font-size:clamp(17px,2.1vw,22px); }
 .intro .primary { min-height:49px; padding-inline:21px; }
+.pad-status { margin-top:13px; color:#f0c48f; font-size:14px; }
 .intro a { margin-top:13px; color:#f0dbbd; font-size:14px; text-underline-offset:4px; }
 .gallery-mode { overflow:auto; background:#101513; }
 .gallery-mode > .bar { display:none; }
@@ -140,6 +141,10 @@ button:disabled { opacity:.58; cursor:wait; }
 .dreaming :is(.place,.reticle,.touch,.keyboard,#torch,#stand,.torch-guide) { display:none; }
 .controls { position:absolute; inset:auto var(--edge) clamp(19px,4vh,41px); font-size:14px; color:#e6dac5; }
 .actions { position:absolute; right:var(--edge); bottom:clamp(19px,4vh,41px); }
+.pad-hints { display:none; }
+.using-pad .pad-hints { display:inline; }
+.using-pad .keyboard,.dreaming .pad-hints { display:none; }
+.using-pad dialog button:focus { outline:2px solid #ffdda1; outline-offset:4px; }
 .interaction-prompt { position:absolute; z-index:1; }
 .interaction-prompt::before {
   content:'';
@@ -166,7 +171,7 @@ button:disabled { opacity:.58; cursor:wait; }
 .interaction-prompt.on-left button { translate:calc(-100% - 10px) -50%; }
 .playing button { pointer-events:auto; }
 .controls b { color:#f5e5ca; margin:0 3px 0 0; }
-.controls b:nth-child(2) { margin-left:12px; }
+.controls b + b { margin-left:12px; }
 kbd { font:inherit; border:1px solid #baa38182; min-width:17px; padding:0 4px; margin-right:4px; }
 .touch { position:absolute; bottom:18px; left:14px; display:grid; grid-template-columns:repeat(3,42px); gap:4px; }
 .touch button { width:42px; padding:0; touch-action:none; }

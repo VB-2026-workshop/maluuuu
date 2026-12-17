@@ -536,7 +536,7 @@ export function buildStory(scene,party,audio,notify,cues,inspectPhone,loungeClue
         if(area===4) return '回 1F 門廳，從靠大門的樓梯上 1.5F。';
         if(area===5){
           if(playingRecording()) return '留在錄音機旁，聽完這段錄音。';
-          if(roomAid===3) return clock<aidUntil?'等一下。柏川沒有醒過來。':'點一下柏川身旁的錄音機，或按 E 播放。';
+          if(roomAid===3) return clock<aidUntil?'等一下。柏川沒有醒過來。':`點一下柏川身旁的錄音機，或按 ${basement.interactKey()} 播放。`;
           if(roomAid) return '試著替柏川做 CPR。';
           return '查看 1.5F 右廊倒下的人。';
         }
