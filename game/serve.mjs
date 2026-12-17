@@ -9,6 +9,9 @@ const pages = new Map([
   ['/show.html', ['show.html', 'text/html; charset=utf-8']],
   ['/shore.html', ['shore.html', 'text/html; charset=utf-8']],
   ['/show-atlas.png', ['show-atlas.png', 'image/png']],
+  ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json']],
+  ...['icon-48.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']
+    .map(name => ['/' + name, [name, 'image/png']]),
 ]);
 
 const server = createServer(async (request, response) => {

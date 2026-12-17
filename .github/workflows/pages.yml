@@ -10,6 +10,8 @@ on:
       - game/shore.html
       - game/show-atlas.png
       - game/audio-credits.md
+      - game/manifest.webmanifest
+      - 'game/icon-*.png'
       - 'Three.js 模型/index.html'
       - 'Three.js 模型/四層住宅.glb'
   workflow_dispatch:
@@ -37,7 +39,7 @@ jobs:
       - name: Collect the bundled game and model viewer
         run: |
           mkdir -p "$RUNNER_TEMP/site/model"
-          cp game/index.html game/show.html game/shore.html game/show-atlas.png game/audio-credits.md "$RUNNER_TEMP/site/"
+          cp game/index.html game/show.html game/shore.html game/show-atlas.png game/audio-credits.md game/manifest.webmanifest game/icon-*.png "$RUNNER_TEMP/site/"
           cp 'Three.js 模型/index.html' 'Three.js 模型/四層住宅.glb' "$RUNNER_TEMP/site/model/"
 
       - uses: actions/upload-pages-artifact@v5
